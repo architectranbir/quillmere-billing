@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Local environment. Works with the bash that ships with macOS.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+fail() { echo "Error: $*" >&2; exit 1; }
+
+sql() { # sql <database> [sqlcmd options]; reads a script from standard input unless -Q is given
+  local db=$1; shift
+  if [ "${1:-}" = "-Q" ]; then
+    docker compose exec -T sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -I -b -h -1 -W -d "$db" "$@" </dev/null
+  else
+    # Read from a file inside the container: a script on standard input would not stop at the first error.
+    docker compose exec -T sql bash -c 'f=$(mktemp) && cat >"$f" && /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -I -b -d "$0" -i "$f"; r=$?; rm -f "$f"; exit $r' "$db"
+  fi
+}
+
+check_docker() {
+  command -v docker >/dev/null || fail "Docker is not installed. Install Colima (brew install colima docker docker-compose) or Docker Desktop."
+  docker info >/dev/null 2>&1 || fail "Docker is not running. With Colima: colima start --cpu 4 --memory 6"
+  docker compose version >/dev/null 2>&1 || fail "Docker Compose is missing. With Homebrew: brew install docker-compose"
+  local mem; mem=$(docker info --format '{{.MemTotal}}')
+  [ "$mem" -ge 4000000000 ] || fail "Docker has less than 4 GB of memory. With Colima: colima stop, then colima start --cpu 4 --memory 6"
+}
+
+make_env() {
+  [ -f .env ] && return
+  local pw; pw="Qb1-$(openssl rand -hex 16)"
+  (umask 077; sed "s/^MSSQL_SA_PASSWORD=.*/MSSQL_SA_PASSWORD=$pw/" .env.example >.env)
+  echo "Created .env with a random password."
+}
+
+apply_all() { # apply_all <database>
+  local db=$1 f sum old
+  sql "$db" -Q "IF OBJECT_ID('dbo.SchemaVersion') IS NULL CREATE TABLE dbo.SchemaVersion (FileName nvarchar(200) NOT NULL PRIMARY KEY, Checksum char(64) NOT NULL, AppliedAt datetime2(0) NOT NULL DEFAULT SYSUTCDATETIME());" >/dev/null
+  for f in db/migrations/*.sql db/seed/*.sql; do
+    sum=$(openssl dgst -sha256 <"$f" | awk '{print $NF}')
+    old=$(sql "$db" -Q "SET NOCOUNT ON; SELECT Checksum FROM dbo.SchemaVersion WHERE FileName = '$f';" | tr -d '[:space:]')
+    if [ -n "$old" ]; then
+      [ "$old" = "$sum" ] || fail "$f was changed after it was applied. Add a new file instead."
+      continue
+    fi
+    echo "  $f"
+    # One transaction for each file, so a failed file leaves nothing behind.
+    { printf 'SET XACT_ABORT ON;\nBEGIN TRANSACTION;\nGO\n'
+      cat "$f"
+      printf "\nGO\nINSERT dbo.SchemaVersion (FileName, Checksum) VALUES ('%s', '%s');\nCOMMIT;\nGO\n" "$f" "$sum"; } | sql "$db"
+  done
+}
+
+create_db() { sql master -Q "IF DB_ID('$1') IS NULL CREATE DATABASE [$1];"; }
+
+up() {
+  check_docker; make_env
+  docker compose up -d
+  printf 'Waiting for the database'
+  local i
+  for i in $(seq 1 60); do
+    if sql master -Q "SELECT 1" >/dev/null 2>&1; then
+      echo; create_db billing; apply_all billing
+      echo "Ready: 127.0.0.1, port $(grep '^SQL_PORT=' .env | cut -d= -f2), database billing."
+      return
+    fi
+    printf '.'; sleep 3
+  done
+  echo; docker compose logs --tail 40 sql; fail "The database did not start."
+}
+
+run_tests() { # in a new database each time, so your own data is not touched
+  check_docker
+  sql master -Q "SELECT 1" >/dev/null 2>&1 || fail "The database is not running. Start it with ./dev.sh up"
+  sql master -Q "DROP DATABASE IF EXISTS billing_test;"
+  create_db billing_test; apply_all billing_test
+  local f
+  for f in db/tests/*.sql; do echo "$f"; sql billing_test <"$f" || fail "Test failed: $f"; done
+  sql master -Q "DROP DATABASE billing_test;"
+  echo "All database tests passed."
+}
+
+model() {
+  local name url
+  name=$(grep '^AI_MODEL=' "$([ -f .env ] && echo .env || echo .env.example)" | cut -d= -f2)
+  url=$(grep '^AI_BASE_URL=' "$([ -f .env ] && echo .env || echo .env.example)" | cut -d= -f2-)
+  command -v ollama >/dev/null || fail "Ollama is not installed. See https://ollama.com/download"
+  curl -fsS "$url/models" >/dev/null 2>&1 || fail "Ollama is not running. Open the Ollama app or run: ollama serve"
+  ollama show "$name" >/dev/null 2>&1 || ollama pull "$name"
+  curl -fsS --max-time 180 "$url/chat/completions" -H 'Content-Type: application/json' \
+    -d "{\"model\":\"$name\",\"max_tokens\":20,\"messages\":[{\"role\":\"user\",\"content\":\"Reply with the word ready.\"}]}" >/dev/null || fail "The model did not answer."
+  echo "The model $name answers."
+}
+
+case "${1:-}" in
+  up) up ;;
+  test) run_tests ;;
+  model) model ;;
+  down) docker compose down ;;
+  *) echo "Usage: ./dev.sh up | test | model | down"; exit 1 ;;
+esac

@@ -1,0 +1,32 @@
+# Instructions for this repository
+
+For people and coding agents. This page stays short. Details are in the files it names.
+
+## Commands
+
+    ./dev.sh up      database, tables, sample data
+    ./dev.sh test    must pass before any pull request
+
+## Before you write code
+
+1. Read the approved spec in `specs`. If it is unclear, ask. Do not guess.
+2. Write a short plan in the pull request and wait for a person to agree.
+3. Write the acceptance test first and see it fail.
+
+## Rules without exceptions
+
+- Every query for project data goes through the access check: lists, exports and the assistant too.
+- Only `sap-gateway-worker` writes to SAP.
+- Rules in code calculate amounts. The assistant never sets, changes or approves one.
+- Approval and the posting instruction are saved in one database transaction.
+- Never retry a posting when the outcome is unknown. Look it up in SAP first.
+- Never change a migration that is on `main`. Add a new one.
+- No client data, client names, keys or passwords in code, tests, prompts or logs.
+- Never change a test to make it pass unless the spec changed.
+- A person reviews and merges. An agent never merges, deploys or reads `.env`.
+
+## More
+
+`docs/how-we-work.md`, `docs/code-review.md`, `docs/security.md`, `docs/versions.md`
+
+When the same mistake happens twice, add a rule here or, better, a test.

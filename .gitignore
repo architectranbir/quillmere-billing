@@ -1,0 +1,9 @@
+.env
+.DS_Store
+node_modules/
+bin/
+obj/
+dist/
+*.tfstate*
+.terraform/
+*.log

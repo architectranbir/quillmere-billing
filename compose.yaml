@@ -1,0 +1,13 @@
+name: quillmere
+services:
+  sql:
+    # Public preview, development only. Pin a version after the first good run.
+    image: mcr.microsoft.com/mssql/azure-sql-db-server:latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?run ./dev.sh up}
+      SQLCMDPASSWORD: ${MSSQL_SA_PASSWORD}
+    ports: ["127.0.0.1:${SQL_PORT:-1433}:1433"]
+    volumes: ["sql-data:/var/opt/mssql"]
+volumes:
+  sql-data: {}
