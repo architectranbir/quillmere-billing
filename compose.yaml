@@ -1,13 +1,144 @@
 name: quillmere
+
+# The same for every service: read-only, no extra rights, limited memory.
+x-service: &service
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 256m
+  networks: [app]
+
+x-settings: &settings
+  ASPNETCORE_ENVIRONMENT: Local
+  Auth__Mode: TestUsers
+  Auth__TestKey: ${TOKEN_KEY:?run ./dev.sh up}
+
+x-check: &check
+  interval: 10s
+  timeout: 5s
+  retries: 12
+  start_period: 10s
+
 services:
+  web-bff:
+    <<: *service
+    build: { context: ., target: service-with-web, args: { SERVICE: WebBff } }
+    command: [WebBff.dll]
+    environment: { <<: *settings, Services__billing-api: "http://billing-api:8080/", Services__agent-host: "http://agent-host:8080/" }
+    ports: ["127.0.0.1:${WEB_PORT:-5080}:8080"]
+    networks: [edge, app]
+    healthcheck: { <<: *check, test: [CMD, dotnet, WebBff.dll, --health] }
+
+  billing-api:
+    <<: *service
+    build: { context: ., target: service, args: { SERVICE: BillingApi } }
+    command: [BillingApi.dll]
+    environment:
+      <<: *settings
+      ConnectionStrings__Billing: "Server=sql;Database=billing;User Id=billing_api;Password=${DB_BILLING_API};Encrypt=True;TrustServerCertificate=True"
+      Services__sync-worker: "http://sync-worker:8080/"
+      Services__rules-service: "http://rules-service:8080/"
+    networks: [app, data]
+    healthcheck: { <<: *check, test: [CMD, dotnet, BillingApi.dll, --health] }
+
+  rules-service:
+    <<: *service
+    build: { context: ., target: service, args: { SERVICE: RulesService } }
+    command: [RulesService.dll]
+    environment: *settings
+    healthcheck: { <<: *check, test: [CMD, dotnet, RulesService.dll, --health] }
+
+  workflow-worker:
+    <<: *service
+    build: { context: ., target: service, args: { SERVICE: WorkflowWorker } }
+    command: [WorkflowWorker.dll]
+    environment:
+      <<: *settings
+      ConnectionStrings__Billing: "Server=sql;Database=billing;User Id=workflow_worker;Password=${DB_WORKFLOW_WORKER};Encrypt=True;TrustServerCertificate=True"
+      Workflow__ConnectionString: "Endpoint=http://workflow-engine:8080;TaskHub=default;Authentication=None"
+    networks: [data, workflow]
+    healthcheck: { <<: *check, test: [CMD, dotnet, WorkflowWorker.dll, --health] }
+
+  sync-worker:
+    <<: *service
+    build: { context: ., target: service, args: { SERVICE: SyncWorker } }
+    command: [SyncWorker.dll]
+    environment:
+      <<: *settings
+      ConnectionStrings__Billing: "Server=sql;Database=billing;User Id=sync_worker;Password=${DB_SYNC_WORKER};Encrypt=True;TrustServerCertificate=True"
+      Sap__BaseUrl: ${SAP_URL:-http://sap:4004}
+    networks: [app, data, sap]
+    healthcheck: { <<: *check, test: [CMD, dotnet, SyncWorker.dll, --health] }
+
+  sap-gateway-worker:
+    <<: *service
+    build: { context: ., target: service, args: { SERVICE: SapGatewayWorker } }
+    command: [SapGatewayWorker.dll]
+    environment:
+      <<: *settings
+      ConnectionStrings__Billing: "Server=sql;Database=billing;User Id=sap_gateway;Password=${DB_SAP_GATEWAY};Encrypt=True;TrustServerCertificate=True"
+      Sap__BaseUrl: ${SAP_URL:-http://sap:4004}
+    networks: [data, sap]
+    healthcheck: { <<: *check, test: [CMD, dotnet, SapGatewayWorker.dll, --health] }
+
+  agent-host:
+    <<: *service
+    build: { context: ., target: service, args: { SERVICE: AgentHost } }
+    command: [AgentHost.dll]
+    environment:
+      <<: *settings
+      Services__billing-api: "http://billing-api:8080/"
+      Ai__BaseUrl: ${AI_URL_FROM_CONTAINER:-http://host.docker.internal:11434/v1}
+      Ai__Model: ${AI_MODEL:-granite4.2:3b}
+    networks: [app, edge]
+    healthcheck: { <<: *check, test: [CMD, dotnet, AgentHost.dll, --health] }
+
+  monitor-scheduler:
+    <<: *service
+    build: { context: ., target: service, args: { SERVICE: MonitorScheduler } }
+    command: [MonitorScheduler.dll]
+    environment:
+      <<: *settings
+      ConnectionStrings__Billing: "Server=sql;Database=billing;User Id=monitor;Password=${DB_MONITOR};Encrypt=True;TrustServerCertificate=True"
+    networks: [data]
+    healthcheck: { <<: *check, test: [CMD, dotnet, MonitorScheduler.dll, --health] }
+
+  # Everything below stands in for something that Azure or SAP provides.
   sql:
-    # Public preview, development only. Pin a version after the first good run.
-    image: mcr.microsoft.com/mssql/azure-sql-db-server:latest
+    # Public preview, development only. This is the version our tests passed with.
+    image: mcr.microsoft.com/mssql/azure-sql-db-server:latest@sha256:a3591ad6a6b0e47e768de141cd211c0bef2bf0b739cec0ff21b777894d6b411a
+    restart: unless-stopped
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?run ./dev.sh up}
       SQLCMDPASSWORD: ${MSSQL_SA_PASSWORD}
     ports: ["127.0.0.1:${SQL_PORT:-1433}:1433"]
     volumes: ["sql-data:/var/opt/mssql"]
+    networks: [data, edge]
+
+  workflow-engine:
+    image: mcr.microsoft.com/dts/dts-emulator:latest@sha256:e85c1dff91544917c64bba4c8084444106d62e842f190b5c1fa0f5ecfcf046a3
+    restart: unless-stopped
+    ports: ["127.0.0.1:8082:8082"]
+    networks: [workflow, edge]
+
+  sap:
+    build: dev/sap-stub
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports: ["127.0.0.1:${SAP_PORT:-4014}:4004"]
+    networks: [sap, edge]
+
+networks:
+  edge: {}
+  app: { internal: true }
+  data: { internal: true }
+  sap: { internal: true }
+  workflow: { internal: true }
+
 volumes:
   sql-data: {}
