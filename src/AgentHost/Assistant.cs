@@ -82,25 +82,25 @@ public sealed partial class Assistant(AIAgent agent, PolicySearch search, Databa
             return new(plain, false);
         }
 
+        // The model sees only what the customer may read: no write-offs, no postponed work, no findings.
+        var work = Quick.BilledWork(json.RootElement);
         AgentResponse? response = null;
         try
         {
-            response = await agent.RunAsync(Answer.Message(data, [], Answer.DraftQuestion), cancellationToken: stop);
+            response = await agent.RunAsync(Answer.Message(work, [], Answer.DraftQuestion), cancellationToken: stop);
         }
         catch (Exception e) when (ModelErrors.IsModelError(e, stop))
         {
             LogPlainText(log, e);
         }
 
-        var good = response is null ? null : Answer.Check(data, [], string.Empty, response.Text);
-        var total = Quick.Total(json.RootElement);
-        var byModel = good is { Text.Length: <= 600 } && good.Text.Contains(total, StringComparison.Ordinal);
+        var draft = Answer.Draft(work, json.RootElement.GetProperty("projectName").GetString() ?? string.Empty, Quick.Total(json.RootElement), response?.Text);
         await database.CallAsync("ops.LogAssistant", new
         {
-            SignInName = signInName, BillId = (int?)billId, Outcome = byModel ? "Draft" : "PlainDraft", Model = (string?)model, Answer.PromptVersion, Sources = (string?)null,
+            SignInName = signInName, BillId = (int?)billId, Outcome = draft is not null ? "Draft" : "PlainDraft", Model = (string?)model, Answer.PromptVersion, Sources = (string?)null,
             InputTokens = (int)(response?.Usage?.InputTokenCount ?? 0), OutputTokens = (int)(response?.Usage?.OutputTokenCount ?? 0), Milliseconds = (int)watch.ElapsedMilliseconds,
         }, CancellationToken.None);
-        return byModel ? new(good!.Text, true) : new(plain, false);
+        return draft is not null ? new(draft, true) : new(plain, false);
     }
 
     public async Task<IReadOnlyList<SourceView>> FindAsync(string question, bool rerank, CancellationToken stop) => [.. (await SelectAsync(question, rerank, stop)).Select(View)];

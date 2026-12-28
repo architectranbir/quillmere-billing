@@ -8,7 +8,7 @@ namespace Quillmere.AgentHost;
 public static partial class Answer
 {
     /// <summary>Raise this with every change to the text below. Each answer is logged with it.</summary>
-    public const string PromptVersion = "4";
+    public const string PromptVersion = "5";
 
     public const string Instructions = """
         You help a person who prepares or approves project bills.
@@ -22,9 +22,9 @@ public static partial class Answer
         """;
 
     public const string DraftQuestion = """
-        Write the text the customer reads on this bill. One or two sentences, at most 60 words.
-        Name the project and the kind of work that is billed, in words the customer knows. End with the sentence: Total <currency sign><totalToBill>.
-        Do not mention write-offs, postponed amounts, rates, findings, people or entry numbers. Do not greet. Write only the text.
+        Write the text the customer reads on this bill: one sentence, at most 40 words. It starts with "Our work on" and the name of the project.
+        Then describe the work in words the customer knows. Do not add a purpose or a result that is not in the data.
+        Do not write amounts, dates, internal remarks or a greeting. Write only the text.
         """;
 
     public const string NotReliable = "I could not give a reliable answer from the bill and the policies. Please check the findings on the screen.";
@@ -86,6 +86,12 @@ public static partial class Answer
         var shares = policies.Select((p, i) => (Number: i + 1, Share: (double)words.Intersect(Words.Of($"{p.Heading} {p.Body}")).Count() / words.Count)).MaxBy(x => x.Share);
         return shares.Share >= 0.5 ? [shares.Number] : [];
     }
+
+    /// <summary>The text of a draft, or null when it cannot be used. The model describes the work. The amount is added by code, so it is always right.</summary>
+    public static string? Draft(string work, string project, string total, string? answer) =>
+        Check(work, [], string.Empty, answer ?? string.Empty) is { Text: { Length: <= 400 } text }
+            && text.Contains(project, StringComparison.OrdinalIgnoreCase) && text.IndexOfAny(['£', '€', '$', '\n', '<', '[']) < 0
+            ? $"{text.TrimEnd('.')}. Total {total}." : null;
 
     private static string Safe(string text) => Tag().Replace(text, string.Empty);
 

@@ -70,6 +70,15 @@ for (const q of set.answers) {
   step(`${good ? 'ok  ' : 'MISS'} [${body?.kind ?? status}] ${q.ask}\n        ${text.replace(/\s+/g, ' ')}${body?.sources?.length ? ` (${body.sources.map((s) => `${s.number}: ${s.section}`).join('; ')})` : ''}`);
 }
 rate('Answers as expected', answers, limits.answers);
+
+const drafts = [];
+for (const billId of Object.values(bills)) {
+  const as = drafts.length < 2 ? 'maya' : 'omar';
+  const { body } = await call(as, 'POST', '/assistant/draft', { billId });
+  drafts.push(body?.byAi === true);
+  step(`${body?.byAi ? 'ok  ' : 'MISS'} [Draft] bill ${billId}\n        ${body?.text}`);
+}
+rate('Drafts written by the model', drafts, limits.answers);
 console.table(summary);
 if (times.length) console.log(`Time for an answer of the model: ${(times.reduce((a, b) => a + b) / times.length).toFixed(0)} seconds on average on this machine`);
 process.exit(summary.every((s) => s.passed) ? 0 : 1);

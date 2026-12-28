@@ -28,7 +28,7 @@ flowchart TB
 
 ## Text for the customer
 
-*Write a draft* on a bill asks the model for one or two sentences. The draft must pass the checks below and must name the exact total. If it does not, or the model is away, the person gets a plain text made from the data. A draft is never saved by itself. The person reads it and saves it with the bill, and the approver sees who drafted it.
+*Write a draft* on a bill asks the model to describe the billed work in one sentence. It sees only the project and the work on the bill, nothing internal. Code adds the exact total. If the sentence does not pass the checks, or the model is away, the person gets a plain text made from the data. A draft is never saved by itself. The person reads it and saves it with the bill, and the approver sees who drafted it.
 
 ## Guardrails
 
