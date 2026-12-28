@@ -80,7 +80,8 @@ static void PublicFiles(WebApplication app)
     app.Use(async (context, next) =>
     {
         var h = context.Response.Headers;
-        h.ContentSecurityPolicy = "default-src 'self'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+        // The hash is that of an empty style element. Fluent UI adds one and fills it from code, so no other inline style is allowed.
+        h.ContentSecurityPolicy = "default-src 'self'; style-src 'self' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
         h.XContentTypeOptions = "nosniff";
         h["Referrer-Policy"] = "no-referrer";
 

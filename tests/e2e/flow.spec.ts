@@ -23,8 +23,11 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({ request }) => { await request.post(`${sap}/reset`); });
 
 test('001 a person sees only their own projects', async ({ page }) => {
+  const blocked: string[] = [];
+  page.on('console', (m) => { if (m.text().includes('Content Security Policy')) blocked.push(m.text()); });
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Sign in as Maya Lindqvist' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in as Maya Lindqvist' })).toHaveCSS('background-color', 'rgb(15, 108, 189)');
+  expect(blocked).toEqual([]);
   await accessible(page);
   await signIn(page, 'Maya Lindqvist');
   await expect(page.getByText('Alder annual review')).toBeVisible();
