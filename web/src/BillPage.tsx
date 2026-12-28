@@ -76,7 +76,7 @@ export function BillPage({ id, go }: { id: number; go: (to: string) => void }) {
   };
   const submit = () => run(async () => {
     let version = bill.version;
-    if (changed || version === 0 || status !== 'Draft') {
+    if (changed || view.needsSave) {
       version = await save();
       await load(); // so the screen is right even when the next step fails
     }
@@ -162,7 +162,7 @@ export function BillPage({ id, go }: { id: number; go: (to: string) => void }) {
       {isOpen && (
         <div className="row">
           <Button appearance="primary" disabled={busy || !valid || blocks.length > 0 || questions.some((f) => !confirmed.includes(f.key))} onClick={submit}>Submit for approval</Button>
-          <Button disabled={busy || !valid || !changed} onClick={() => run(async () => `Saved as version ${await save()}.`)}>Save</Button>
+          <Button disabled={busy || !valid || !(changed || view.needsSave)} onClick={() => run(async () => `Saved as version ${await save()}.`)}>Save</Button>
           {busy && <Spinner size="tiny" label="Checking with SAP" />}
         </div>
       )}

@@ -13,7 +13,7 @@ export type Bill = {
   sapDocument: string | null; contentHash: string | null; decisionComment: string | null; postingStatus: string | null; postingMessage: string | null;
 };
 export type BillView = {
-  bill: Bill; lines: Line[]; findings: Finding[]; history: { at: string; who: string; action: string; detail: string | null }[]; writeOffLimit: number; canEdit: boolean; canDecide: boolean;
+  bill: Bill; lines: Line[]; findings: Finding[]; history: { at: string; who: string; action: string; detail: string | null }[]; writeOffLimit: number; needsSave: boolean; canEdit: boolean; canDecide: boolean;
 };
 export type Approval = {
   billId: number; projectName: string; customerName: string | null; currency: string; billAmount: number; postponeAmount: number; writeOffAmount: number; preparedBy: string; preparedAt: string;

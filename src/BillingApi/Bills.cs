@@ -14,7 +14,7 @@ public sealed record BillLine(
 
 public sealed record HistoryRow(DateTime At, string Who, string Action, string? Detail);
 
-public sealed record BillView(BillHead Bill, IReadOnlyList<BillLine> Lines, IReadOnlyList<Finding> Findings, IReadOnlyList<HistoryRow> History, decimal WriteOffLimit, bool CanEdit, bool CanDecide);
+public sealed record BillView(BillHead Bill, IReadOnlyList<BillLine> Lines, IReadOnlyList<Finding> Findings, IReadOnlyList<HistoryRow> History, decimal WriteOffLimit, bool NeedsSave, bool CanEdit, bool CanDecide);
 
 public sealed record LineChoice(string EntryId, decimal Bill, decimal Postpone, decimal WriteOff, string? Reason);
 
@@ -41,7 +41,7 @@ public sealed class Bills(Database database, Access access, SyncClient sync, Rul
         var works = await WorksOnAsync(me, head.ProjectId, stop);
         var prepared = await PreparedAsync(me, billId, stop);
         var findings = head.Status is "Posted" or "Rejected" ? [] : await rules.CheckAsync(await FactsAsync(head, lines, limit, stop), stop);
-        return new(head, lines, findings, history, limit, works && Editable.Contains(head.Status), me.IsApprover && !prepared && head.Status == "Submitted");
+        return new(head, lines, findings, history, limit, await NeedsSaveAsync(billId, stop), works && Editable.Contains(head.Status), me.IsApprover && !prepared && head.Status == "Submitted");
     }
 
     public async Task<int> SaveAsync(int billId, SaveBill save, CancellationToken stop)
@@ -153,6 +153,17 @@ public sealed class Bills(Database database, Access access, SyncClient sync, Rul
         LEFT JOIN sap.AgreedRate r ON r.ProjectId = b.ProjectId AND r.Grade = e.Grade
         WHERE b.BillId = @billId AND ((b.Status IN (N'Draft', N'Returned', N'Refused') AND e.IsDeleted = 0) OR (b.Status NOT IN (N'Draft', N'Returned', N'Refused') AND l.EntryId IS NOT NULL))
         ORDER BY e.PostingDate, e.EntryId
+        """,
+        new { billId }, stop);
+
+    /// <summary>True when the last saved version is not what a manager would submit now: nothing saved, returned, or changed in SAP.</summary>
+    private async Task<bool> NeedsSaveAsync(int billId, CancellationToken stop) => await database.SingleAsync<bool>(
+        """
+        SELECT CAST(CASE WHEN b.CurrentVersion = 0 OR b.Status IN (N'Returned', N'Refused')
+          OR EXISTS (SELECT 1 FROM bill.BillLine l JOIN sap.OpenEntry e ON e.EntryId = l.EntryId WHERE l.BillId = b.BillId AND l.VersionNo = b.CurrentVersion AND (e.IsDeleted = 1 OR e.OpenAmount <> l.OpenAmount))
+          OR EXISTS (SELECT 1 FROM sap.BillingElement el JOIN sap.OpenEntry e ON e.BillingElementId = el.BillingElementId WHERE el.ProjectId = b.ProjectId AND e.IsDeleted = 0
+            AND NOT EXISTS (SELECT 1 FROM bill.BillLine l WHERE l.BillId = b.BillId AND l.VersionNo = b.CurrentVersion AND l.EntryId = e.EntryId))
+          THEN 1 ELSE 0 END AS bit) FROM bill.Bill b WHERE b.BillId = @billId
         """,
         new { billId }, stop);
 
