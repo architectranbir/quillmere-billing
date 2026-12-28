@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Threading.RateLimiting;
 using Microsoft.Agents.AI;
+using Microsoft.Extensions.AI;
 using OpenAI;
 using OpenAI.Chat;
 using Quillmere.AgentHost;
@@ -18,7 +19,19 @@ var ai = builder.Configuration.GetSection("Ai");
 var client = new OpenAIClient(
     new ApiKeyCredential(ai["Key"] is { Length: > 0 } key ? key : "local"),
     new OpenAIClientOptions { Endpoint = new Uri(ai["BaseUrl"]!), NetworkTimeout = TimeSpan.FromSeconds(120), RetryPolicy = new ClientRetryPolicy(0) });
-builder.Services.AddSingleton<AIAgent>(_ => client.GetChatClient(ai["Model"]!).AsAIAgent(instructions: Answer.Instructions, name: "bill-assistant"));
+
+// Short explanations need no long reasoning. It would only make people wait. The limit stops an answer that never ends.
+builder.Services.AddSingleton<AIAgent>(_ => client.GetChatClient(ai["Model"]!).AsAIAgent(new ChatClientAgentOptions
+{
+    Name = "bill-assistant",
+    ChatOptions = new()
+    {
+        Instructions = Answer.Instructions,
+        MaxOutputTokens = ai.GetValue("MaxOutputTokens", 400),
+        Temperature = ai.GetValue<float?>("Temperature"),
+        Reasoning = new() { Effort = ReasoningEffort.None },
+    },
+}));
 builder.Services.AddSingleton(new Embedder(client.GetEmbeddingClient(ai["EmbeddingModel"]!), ai["EmbeddingModel"]!, ai["EmbeddingQuestionPrefix"] ?? string.Empty));
 builder.Services.AddSingleton<PolicySearch>();
 builder.Services.AddSingleton<Assistant>();

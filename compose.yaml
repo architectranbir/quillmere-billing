@@ -94,6 +94,7 @@ services:
       Ai__Model: ${AI_MODEL:-granite4.2:3b}
       Ai__EmbeddingModel: ${AI_EMBEDDING_MODEL:-qwen3-embedding:0.6b}
       Ai__EmbeddingQuestionPrefix: "Instruct: Find the billing policy that answers the question\nQuery: "
+      Ai__Temperature: 0
       Ai__QuestionsPerMinute: ${AI_QUESTIONS_PER_MINUTE:-20}
       ConnectionStrings__Billing: "Server=sql;Database=billing;User Id=agent_host;Password=${DB_AGENT_HOST};Encrypt=True;TrustServerCertificate=True"
     networks: [app, data, edge]

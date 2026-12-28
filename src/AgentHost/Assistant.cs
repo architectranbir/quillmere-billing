@@ -88,7 +88,17 @@ public sealed partial class Assistant(AIAgent agent, PolicySearch search, Databa
     private async Task<IReadOnlyList<PolicySection>> RerankAsync(IReadOnlyList<PolicySection> found, string question, CancellationToken stop)
     {
         var list = string.Join('\n', found.Select((s, i) => $"{i + 1}. {s.Title}, {s.Heading}: {s.Body}"));
-        var response = await agent.RunAsync($"Order these policy sections by how well they answer the question. Reply only with the numbers of the best three, for example: 4, 1, 6\n\n{list}\n\nQuestion: {question}", cancellationToken: stop);
+        AgentResponse response;
+        try
+        {
+            response = await agent.RunAsync($"Order these policy sections by how well they answer the question. Reply only with the numbers of the best three, for example: 4, 1, 6\n\n{list}\n\nQuestion: {question}", cancellationToken: stop);
+        }
+        catch (Exception e) when (ModelErrors.IsModelError(e, stop))
+        {
+            LogNoOrder(log, e);
+            return found;
+        }
+
         var order = Digits().Matches(response.Text).Select(m => int.Parse(m.Value, System.Globalization.CultureInfo.InvariantCulture)).Where(n => n >= 1 && n <= found.Count).Distinct().Take(Sections).ToList();
         LogOrder(log, string.Join(' ', order));
         return order.Count == 0 ? found : [.. order.Select(n => found[n - 1]), .. found.Where((_, i) => !order.Contains(i + 1))];
@@ -98,6 +108,9 @@ public sealed partial class Assistant(AIAgent agent, PolicySearch search, Databa
 
     [GeneratedRegex(@"\d{1,2}")]
     private static partial Regex Digits();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Reranking failed. The search order stays")]
+    private static partial void LogNoOrder(ILogger logger, Exception e);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Order after reranking: {Order}")]
     private static partial void LogOrder(ILogger logger, string order);
