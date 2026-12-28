@@ -43,7 +43,7 @@ The five pillars of the Azure Well-Architected Framework, checked on 28 December
 | Everything in the repository: specs, code, database, policies, infrastructure | Built |
 | Each change is built and tested as a whole | Built |
 | Traces, metrics and logs in one standard (OpenTelemetry) | Built, needs a place to send them |
-| Alerts for stuck work | Built, saved in the database, not yet sent to anyone |
+| Alerts for stuck work | Built, on a screen for support, not yet sent to anyone |
 | Runbook | [Operations](operations.md) |
 | Release to test and production with approval | Missing |
 

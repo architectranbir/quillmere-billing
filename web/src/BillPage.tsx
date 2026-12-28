@@ -1,7 +1,8 @@
 import { ArrowLeft, History, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, call, count, day, daysSince, get, money, post, when, type BillView, type Line } from './api';
+import { ApiError, call, count, day, daysSince, get, money, post, when, type BillView, type Line, type Pending } from './api';
 import type { Context } from './Assistant';
+import { Amounts, BillText, NotBooked, Split } from './BillParts';
 import { Dialog, Loading, Message, Status } from './ui';
 
 type Choice = { bill: string; postpone: string; writeOff: string; reason: string };
@@ -26,16 +27,21 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [confirmed, setConfirmed] = useState<string[]>([]);
   const [comment, setComment] = useState('');
-  const [asking, setAsking] = useState<'Return' | 'Reject'>();
+  const [text, setText] = useState('');
+  const [byAi, setByAi] = useState(false);
+  const [asking, setAsking] = useState<'Approve' | 'Return' | 'Reject'>();
   const [log, setLog] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [note, setNote] = useState<string>();
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
+  // With `keep`, what the person has typed stays, as long as the open amount is still the same.
+  const load = useCallback(async (keep?: BillView) => {
     const v = await get<BillView>(`/api/bills/${id}`);
     setView(v);
-    setChoices(Object.fromEntries(v.lines.map((l) => [l.entryId, toChoice(l)])));
+    const same = (l: Line) => keep?.lines.some((o) => o.entryId === l.entryId && o.openAmount === l.openAmount);
+    setChoices((old) => Object.fromEntries(v.lines.map((l) => [l.entryId, (same(l) && old[l.entryId]) || toChoice(l)])));
+    if (!keep) { setText(v.text?.text ?? ''); setByAi(v.text?.draftedByAi ?? false); }
     setConfirmed((old) => old.filter((k) => v.findings.some((f) => f.key === k)));
     setContext({
       title: v.bill.projectName, billId: id,
@@ -53,12 +59,26 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
     return () => clearInterval(timer);
   }, [status, load]);
 
+  // An accrual is posted in the background too. When SAP has it, its entry is read into the bill.
+  const accruing = view?.pending.some((p) => p.accrualStatus === 'Waiting' || p.accrualStatus === 'Working');
+  const accrued = view?.pending.some((p) => p.accrualStatus === 'Posted');
+  useEffect(() => {
+    if (!view || !(accruing || accrued)) return;
+    const timer = setTimeout(async () => {
+      try {
+        if (accrued) await post(`/api/bills/${id}/refresh`);
+        await load(view);
+      } catch { setView({ ...view }); } // look again a little later
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [view, accruing, accrued, id, load]);
+
   if (!view) return <main>{problem ? <Message kind="error">{problem}</Message> : <Loading>Loading the bill</Loading>}</main>;
 
   const { bill, lines, findings, history, canEdit, canDecide } = view;
   const show = (n: number) => money(n, bill.currency);
   const problems = Object.fromEntries(lines.map((l) => [l.entryId, lineProblem(l, choices[l.entryId]!)]));
-  const changed = lines.some((l) => JSON.stringify(choices[l.entryId]) !== JSON.stringify(toChoice(l)));
+  const changed = text !== (view.text?.text ?? '') || lines.some((l) => JSON.stringify(choices[l.entryId]) !== JSON.stringify(toChoice(l)));
   const valid = lines.length > 0 && Object.values(problems).every((p) => !p);
   const total = (key: 'bill' | 'postpone' | 'writeOff') => lines.reduce((sum, l) => sum + (cents(choices[l.entryId]![key]) || 0), 0) / 100;
   const openAmount = lines.reduce((sum, l) => sum + l.openAmount, 0);
@@ -67,18 +87,19 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
   const isOpen = canEdit && status !== 'Submitted';
   const missing = questions.filter((f) => !confirmed.includes(f.key)).length;
 
-  const run = async (work: () => Promise<string>) => {
+  const run = async (work: () => Promise<string>, keep?: BillView) => {
     setBusy(true); setProblem(undefined); setNote(undefined);
-    try { const text = await work(); await load(); setNote(text); }
+    try { const text = await work(); await load(keep); setNote(text); return true; }
     catch (e) {
       setProblem((e as ApiError).message);
       if ([409, 422].includes((e as ApiError).status)) await load().catch(() => undefined);
-    } finally { setBusy(false); scrollTo({ top: 0, behavior: 'smooth' }); }
+    } finally { setBusy(false); if (!keep) scrollTo({ top: 0, behavior: 'smooth' }); }
   };
 
   const save = async () => {
     const { version } = await call<{ version: number }>('PUT', `/api/bills/${id}`, {
       expectedVersion: bill.version,
+      text: text.trim() || null, draftedByAi: byAi && !!text.trim(),
       lines: lines.map((l) => { const c = choices[l.entryId]!; return { entryId: l.entryId, bill: Number(c.bill), postpone: Number(c.postpone), writeOff: Number(c.writeOff), reason: c.reason.trim() || null }; }),
     });
     return version;
@@ -92,12 +113,22 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
     await post(`/api/bills/${id}/submit`, { version, confirmed });
     return 'Submitted. The approver can see it now.';
   });
-  const decide = (decision: string, text: string) => run(async () => {
+  const decide = (decision: string, result: string) => run(async () => {
     setAsking(undefined);
     await post(`/api/bills/${id}/decision`, { version: bill.version, contentHash: bill.contentHash, decision, comment: comment.trim() || null });
     setComment('');
-    return text;
+    return result;
   });
+  const draft = async () => {
+    // The draft is about the saved bill, so save first.
+    if ((changed || view.needsSave) && !(await run(async () => `Saved as version ${await save()}.`, view))) return;
+    let d: { text: string; byAi: boolean } | undefined;
+    if (await run(async () => {
+      d = await post<{ text: string; byAi: boolean }>('/assistant/draft', { billId: id });
+      return d.byAi ? 'A draft is ready. Read it, change it if needed, then save.' : 'This is a plain text from the data, without the assistant. Read it, then save.';
+    }, view) && d) { setText(d.text); setByAi(d.byAi); }
+  };
+  const accrue = (p: Pending) => run(async () => { await post(`/api/bills/${id}/accruals`, { itemId: p.itemId }); return 'Sent to SAP. The entry appears on this bill when SAP has booked it.'; }, view);
   const set = (entryId: string, part: Partial<Choice>) => setChoices((all) => ({ ...all, [entryId]: { ...all[entryId]!, ...part } }));
 
   const writeOff = total('writeOff');
@@ -130,6 +161,7 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
             <div><dt>Share written off</dt><dd>{openAmount ? ((writeOff / openAmount) * 100).toFixed(1) : '0.0'}%</dd><dd className="sub">Of {show(openAmount)} open</dd></div>
             <div className="main"><dt>Bill</dt><dd data-testid="total-bill">{show(total('bill'))}</dd><dd className="sub">{bill.billingCurrency && bill.billingCurrency !== bill.currency ? `Billed in ${bill.billingCurrency} by SAP` : 'Without tax. SAP adds it'}</dd></div>
           </dl>
+          {openAmount > 0 && <Split currency={bill.currency} parts={[['bill', 'Bill', total('bill')], ['postpone', 'Postpone', total('postpone')], ['writeOff', 'Write off', writeOff]]} />}
         </section>
 
         {problem && <Message kind="error">{problem}</Message>}
@@ -163,6 +195,8 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
           </section>
         )}
 
+        {view.pending.length > 0 && <NotBooked items={view.pending} currency={bill.currency} canAdd={isOpen} busy={busy} add={accrue} />}
+
         <section className="card" aria-labelledby="entries">
           <div className="between part"><h2 id="entries">Entries</h2><span className="muted">{count(lines.length, 'entry', 'entries')}</span></div>
           {lines.length === 0 && <p className="empty">There is nothing open to bill on this project.</p>}
@@ -173,7 +207,7 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
                 <li key={l.entryId} data-testid={l.entryId}>
                   <div className="what">
                     <strong>{l.text}</strong><code>{l.entryId}</code>
-                    <small>{day(l.postingDate)}, {l.type === 'Time' ? `${l.quantity} hours × ${show(l.appliedRate ?? 0)}, ${l.grade}` : l.type.toLowerCase()}</small>
+                    <small>{day(l.postingDate)}, {l.type === 'Time' ? `${l.quantity} hours × ${show(l.appliedRate ?? 0)}, ${l.grade}${l.workPackage ? `, ${l.workPackage}` : ''}` : l.type === 'Milestone' && l.dueOn ? `milestone, due ${day(l.dueOn)}` : l.type.toLowerCase()}</small>
                   </div>
                   <div className="open"><small>Open</small><b>{show(l.openAmount)}</b></div>
                   {isOpen ? (
@@ -195,6 +229,11 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
             })}
           </ul>
         </section>
+
+        <div className="two">
+          <Amounts data={view.money} currency={bill.currency} billingCurrency={bill.billingCurrency} totals={{ bill: total('bill'), postpone: total('postpone'), open: openAmount }} />
+          <BillText value={text} set={setText} draft={draft} canEdit={isOpen} busy={busy || !valid} byAi={byAi} />
+        </div>
       </main>
 
       {(isOpen || canDecide || (canEdit && status === 'Submitted')) && (
@@ -204,7 +243,7 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
           <div className="buttons">
             {isOpen && (
               <>
-                <small className="muted">{blocks.length ? `${count(blocks.length, 'point')} to fix first` : missing ? `${count(missing, 'point')} to confirm first` : ''}</small>
+                <small className="muted">{blocks.length ? (changed ? 'Save to check again' : `${count(blocks.length, 'point')} to fix first`) : missing ? `${count(missing, 'point')} to confirm first` : ''}</small>
                 <button className="second" disabled={busy || !valid || !(changed || view.needsSave)} onClick={() => run(async () => `Saved as version ${await save()}.`)}>Save</button>
                 <button className="primary" disabled={busy || !valid || blocks.length > 0 || missing > 0} onClick={submit}>Submit for approval</button>
               </>
@@ -214,7 +253,7 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
               <>
                 <button className="danger" disabled={busy} onClick={() => setAsking('Reject')}>Reject</button>
                 <button className="second" disabled={busy} onClick={() => setAsking('Return')}>Return for change</button>
-                <button className="primary" disabled={busy} onClick={() => decide('Approve', 'Approved. The bill is on its way to SAP.')}>Approve {show(total('bill'))}</button>
+                <button className="primary" disabled={busy} onClick={() => setAsking('Approve')}>Approve {show(total('bill'))}</button>
               </>
             )}
           </div>
@@ -222,11 +261,11 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
       )}
 
       {asking && (
-        <Dialog title={asking === 'Return' ? 'Return for change' : 'Reject the bill'} close={() => setAsking(undefined)}>
-          <p>{asking === 'Return' ? `${bill.preparedBy} can correct the bill and submit it again.` : 'The bill is closed and not sent to SAP. The entries stay open.'}</p>
-          <label className="field">Comment for {bill.preparedBy}<textarea maxLength={1000} rows={4} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
+        <Dialog title={asking === 'Approve' ? 'Approve the bill' : asking === 'Return' ? 'Return for change' : 'Reject the bill'} close={() => setAsking(undefined)}>
+          <p>{asking === 'Approve' ? `${show(total('bill'))} for ${bill.customerName} goes to SAP.${writeOff > 0 ? ` ${show(writeOff)} is written off.` : ''}` : asking === 'Return' ? `${bill.preparedBy} can correct the bill and submit it again.` : 'The bill is closed and not sent to SAP. The entries stay open.'}</p>
+          <label className="field">Comment for {bill.preparedBy}{asking === 'Approve' && ' (optional)'}<textarea maxLength={1000} rows={4} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
           <div className="buttons">
-            <button className={asking === 'Return' ? 'primary' : 'danger'} disabled={!comment.trim()} onClick={() => decide(asking, asking === 'Return' ? 'Returned to the preparer.' : 'Rejected.')}>{asking === 'Return' ? 'Return' : 'Reject'}</button>
+            {asking === 'Approve' ? <button className="primary" onClick={() => decide('Approve', 'Approved. The bill is on its way to SAP.')}>Approve and send to SAP</button> : <button className={asking === 'Return' ? 'primary' : 'danger'} disabled={!comment.trim()} onClick={() => decide(asking, asking === 'Return' ? 'Returned to the preparer.' : 'Rejected.')}>{asking === 'Return' ? 'Return' : 'Reject'}</button>}
           </div>
         </Dialog>
       )}

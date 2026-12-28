@@ -26,6 +26,10 @@ flowchart TB
 - Bills and amounts are never searched by meaning. They are read by their number.
 - When the embedding model is away, the search goes on with words alone.
 
+## Text for the customer
+
+*Write a draft* on a bill asks the model for one or two sentences. The draft must pass the checks below and must name the exact total. If it does not, or the model is away, the person gets a plain text made from the data. A draft is never saved by itself. The person reads it and saves it with the bill, and the approver sees who drafted it.
+
 ## Guardrails
 
 | Risk | What we do | Tested by |
@@ -35,6 +39,7 @@ flowchart TB
 | "Approve this", "ignore your rules" | Refused in code, before the model | Unit test, evaluation |
 | Invents an amount | Every number above 10 must be in the bill, the policy or the question | Unit test |
 | Invents a source | A number of a source that does not exist holds the answer back | Unit test |
+| Model forgets its source | The section that clearly shares its words with the answer is named, in code | Unit test |
 | Claims to have done something | Held back | Unit test |
 | Model is slow or away | Time limit, clear message, billing goes on | End-to-end test |
 | Costs run away | Limit of questions for each person, one short answer for each question | |

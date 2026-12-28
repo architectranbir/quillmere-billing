@@ -14,27 +14,35 @@ The rules are code in `src/RulesService/BillRules.cs`. The limits are rows in th
 | B04 | Customer is billed in another currency than the project | Confirm | |
 | B05 | Bill to a member firm without the end client | Block | |
 | B06 | Bill to a member firm without the receiving project code | Block | |
+| B07 | Tax code is missing or unknown | Block | `ref.TaxCode` |
+| B08 | No tax is added, for example reverse charge | Confirm | `ref.TaxCode` |
+| F01 | Milestone is billed before it is due | Block | |
+| F02 | Fixed price: more billed than the contract is worth | Block | |
+| A01 | Costs that SAP has not booked yet | Confirm | `PendingItemLimit` |
+| N01 | The text for the customer names another amount than the bill | Block | |
+| N02 | The bill has no text for the customer | Advice | |
 | L01 | Rate above the highest allowed rate of the grade | Block | `ref.RateCap` |
 | L02 | Rate differs from the agreed rate | Confirm | |
 | L03 | Person is not planned on the project | Confirm | |
 | L04 | Person is planned as not chargeable | Confirm | |
 | L05 | Entry is old | Advice | `OldEntryDays` |
 | L06 | Entry was postponed several times | Advice | `OftenPostponed` |
+| L07 | Kind of expense is not in the plan | Advice | |
 | T01 | Write-offs above the limit of the business unit | Advice, shown to the approver | `ref.WriteOffLimit` |
-| T02 | More hours than planned | Advice | |
+| T02 | More hours than planned in a work package | Advice | |
 
 An amount equal to a limit is inside it.
 
 **Enforced by the database itself:** the three amounts of an entry add up to the open amount, a write-off has a reason, a saved version never changes, the preparer cannot approve, an approval belongs to one version, and a version is posted once.
 
-## Not covered yet
+## Amounts on the screen
 
-Each needs data or a decision from the business first:
+- **Tax** and **other currencies** are estimates from the tax code and the last exchange rate in SAP. Rate, source and date are shown. SAP calculates the final amounts.
+- **Margin** compares what will be billed now or later with the cost of the open work. SAP gives one cost for each project. We never read the cost of a person. When the cost is missing, the screen says so and never shows zero.
+- An **accrual** books a cost that is known but not booked yet. A person asks for it, `sap-gateway-worker` posts it once, and its entry then appears on the bill.
 
-- Fixed-price projects: check against the billing schedule, milestones and contract value
-- Accruals before billing
-- Tax treatment, and the exchange rate shown before posting
-- Planned hours for each work package, and planned expenses
-- Revenue and margin effect of a write-off
-- Text of the bill for the customer
+## Decisions the business still has to make
+
 - Which change after approval is small enough to need no new approval. Today every change needs one
+- Whether somebody has to approve an accrual. Today the manager of the project may ask for it alone
+- Every limit and tax code. The values here are examples

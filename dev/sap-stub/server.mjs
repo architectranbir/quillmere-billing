@@ -8,16 +8,17 @@ const time = (id, el, date, partner, grade, text, hours, rate) =>
 const start = () => ({
   mode: 'normal',
   bills: [],
+  accruals: [],
   assignments: {
     9100000001: ['ALDER-01', 'BIRCH-01', 'DOGWOOD-01'],
-    9100000002: ['CEDAR-01', 'ELDER-01'],
+    9100000002: ['CEDAR-01', 'ELDER-01', 'FIR-01'],
     9100000003: [],
   },
   projects: {
     'ALDER-01': project('ALDER-01', 'Alder annual review', '71000001', 'Alder Foods Ltd', 'PO-5501', 'Annual review fee', null, [['9200000001', 40]], [
       time('E-1001', 'ALDER-01.B1', '2026-12-02', '9200000001', 'Manager', 'Planning meeting', 8, 230),
       time('E-1002', 'ALDER-01.B1', '2026-12-03', '9200000002', 'Associate', 'Document review', 55, 120),
-      { entryId: 'E-1003', billingElementId: 'ALDER-01.B1', type: 'Expense', postingDate: '2026-12-04', partnerId: '9200000001', text: 'Train to site', quantity: 1, openAmount: 146.5 },
+      { entryId: 'E-1003', billingElementId: 'ALDER-01.B1', type: 'Expense', postingDate: '2026-12-04', partnerId: '9200000001', text: 'Train to site', expenseType: 'Travel', quantity: 1, openAmount: 146.5 },
     ]),
     'BIRCH-01': project('BIRCH-01', 'Birch controls advice', '71000002', 'Birch Transport Ltd', null, 'Controls advice', null, [['9200000003', 60]], [
       time('E-2001', 'BIRCH-01.B1', '2026-12-05', '9200000003', 'Manager', 'Walkthrough', 200, 230),
@@ -35,7 +36,20 @@ const start = () => ({
         time('E-5002', 'ELDER-01.B1', '2026-12-12', '9200000007', 'Associate', 'Research', 6, 120),
         { ...time('E-5003', 'ELDER-01.B1', '2026-03-02', '9200000006', 'Manager', 'Early planning', 4, 230), timesPostponed: 3 },
       ]),
-      billingCurrency: 'EUR', memberFirm: true, receivingCode: 'RC-4410',
+      billingCurrency: 'EUR', memberFirm: true, receivingCode: 'RC-4410', taxCode: 'RC0',
+      exchangeRate: { fromCurrency: 'GBP', toCurrency: 'EUR', rate: 1.1642, rateDate: '2026-12-24', source: 'Central bank' },
+    },
+    // A fixed price: billed by milestones, with costs that are still on their way.
+    'FIR-01': {
+      ...project('FIR-01', 'Fir data migration', '71000006', 'Fir Logistics Ltd', 'PO-9100', 'Data migration', null, [['9200000008', 100]], [
+        { entryId: 'M-6001', billingElementId: 'FIR-01.B1', type: 'Milestone', postingDate: '2026-12-01', dueOn: '2026-12-15', text: 'Test migration accepted', quantity: 1, openAmount: 30000 },
+        { entryId: 'M-6002', billingElementId: 'FIR-01.B1', type: 'Milestone', postingDate: '2026-12-01', dueOn: '2099-03-31', text: 'Go-live', quantity: 1, openAmount: 45000 },
+      ]),
+      fixedPrice: true, contractValue: 125000, billedToDate: 50000, openCost: 48000,
+      pendingItems: [
+        { itemId: 'C-71', type: 'Expense', text: 'Travel claim waiting for a signature', amount: 1240.5, expectedOn: '2027-01-08' },
+        { itemId: 'V-18', type: 'Invoice', text: 'Invoice for the test environment', amount: 2100, expectedOn: '2027-01-15' },
+      ],
     },
   },
 });
@@ -43,12 +57,13 @@ const start = () => ({
 function project(projectId, projectName, customerId, customerName, purchaseOrder, element, blockReason, plan, openEntries) {
   return {
     projectId, projectName, customerId, customerName, purchaseOrder, stage: 'P003', category: 'C', currency: 'GBP', startDate: '2026-07-01', endDate: '2027-06-30',
-    profitCentre: 'PC-10', businessUnit: 'Advisory', billingEmail: 'accounts@example.test', billingCurrency: 'GBP', usesProjectBilling: true, changedOn: '2026-12-20T00:00:00Z',
+    profitCentre: 'PC-10', businessUnit: 'Advisory', billingEmail: 'accounts@example.test', billingCurrency: 'GBP', taxCode: 'S20', fixedPrice: false, contractValue: null, billedToDate: 0, plannedMargin: 42,
+    openCost: Math.round(openEntries.reduce((sum, e) => sum + e.openAmount, 0) * 55) / 100, plannedExpenses: [{ type: 'Travel', amount: 500 }], pendingItems: [], usesProjectBilling: true, changedOn: '2026-12-20T00:00:00Z',
     workPackages: [{ workPackageId: `${projectId}.1`, name: 'Delivery', startDate: '2026-07-01', endDate: '2027-06-30', blocked: false, changedOn: '2026-12-20T00:00:00Z' }],
     plannedHours: plan.map(([partnerId, hours, chargeable = true], i) => ({ workPackageId: `${projectId}.1`, demandId: `00${i + 1}0`, planVersion: '1', supplyId: `00${i + 1}0`, year: 2026, month: 12, partnerId, hours, chargeable })),
     billingElements: [{ billingElementId: `${projectId}.B1`, description: element, nextBillingDate: '2026-12-31', blockReason }],
     rates: [{ grade: 'Manager', hourlyRate: 230 }, { grade: 'Associate', hourlyRate: 120 }],
-    openEntries,
+    openEntries: openEntries.map((e) => ({ workPackageId: e.type === 'Time' ? `${projectId}.1` : undefined, ...e })),
   };
 }
 
@@ -80,6 +95,19 @@ createServer(async (req, res) => {
     if (what === 'GET projects') {
       const since = url.searchParams.get('changedSince');
       return send(200, Object.values(sap.projects).filter((p) => !since || p.changedOn >= since).map(({ projectId, changedOn }) => ({ projectId, changedOn })));
+    }
+    if (what === 'GET accruals') return send(200, sap.accruals.filter((a) => a.reference === url.searchParams.get('reference')).map(({ document }) => ({ document })));
+    if (what === 'POST accruals') {
+      const a = await body(req);
+      if (sap.accruals.some((x) => x.reference === a.reference)) return send(409, { message: 'This reference already exists.' });
+      const p = sap.projects[a.projectId];
+      const item = p?.pendingItems.find((x) => x.itemId === a.itemId);
+      if (!item || item.amount !== a.amount) return send(422, { message: 'This item has changed in SAP.' });
+      const document = String(80000001 + sap.accruals.length);
+      sap.accruals.push({ document, ...a });
+      p.pendingItems = p.pendingItems.filter((x) => x !== item);
+      p.openEntries.push({ entryId: `A-${document}`, billingElementId: `${a.projectId}.B1`, type: 'Expense', postingDate: new Date().toISOString().slice(0, 10), text: item.text, quantity: 1, openAmount: item.amount });
+      return send(201, { document });
     }
     if (what === 'GET bills') return send(200, sap.bills.filter((b) => b.reference === url.searchParams.get('reference')).map(({ document }) => ({ document })));
     if (what === 'POST bills') {

@@ -16,6 +16,8 @@ Open http://localhost:5080 and try this:
 1. Sign in as **Maya**. Open *Alder annual review*. Confirm the open point and submit.
 2. Sign in as **Grace** and approve the bill. A few seconds later it has an SAP number.
 3. Sign in as **Omar**. Open *Elder market study*, a project with many problems. Ask *Ask Quillmere* how to fix them.
+4. Still as **Omar**, open *Fir data migration*, a fixed price. Postpone the milestone that is not due, add an accrual, and let the assistant draft the text for the customer.
+5. Sign in as **Nia** from support. She sees what is stuck, but no customers and no amounts.
 
 ## How it works
 

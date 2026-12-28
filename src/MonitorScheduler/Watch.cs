@@ -12,6 +12,7 @@ public sealed partial class Watch : Loop
         UNION ALL SELECT N'PostingNeedsPerson', OurReference FROM ops.Posting WHERE Status = N'Person'
         UNION ALL SELECT N'PostingIsLate', p.OurReference FROM ops.Posting p
           WHERE p.Status IN (N'Waiting', N'Working') AND p.Attempts >= 6
+        UNION ALL SELECT N'AccrualNeedsPerson', OurReference FROM ops.Accrual WHERE Status = N'Person'
         UNION ALL SELECT N'ProjectLoadIsLate', ProjectId FROM ops.ProjectLoad WHERE FinishedAt IS NULL AND RequestedAt < DATEADD(MINUTE, -5, SYSUTCDATETIME())
         """;
 

@@ -7,7 +7,7 @@
 | Does everything run? | `docker compose ps`. Every service shows *healthy* |
 | What does a service say? | `docker compose logs billing-api` |
 | What waits for approval? | http://localhost:8082, the workflow dashboard |
-| Is something stuck? | Table `ops.Alert`, rows without `ClosedAt` |
+| Is something stuck? | Sign in as support (**Nia**), or table `ops.Alert`, rows without `ClosedAt` |
 | Who did what on a bill? | *Audit log* on the bill, or `ops.AuditLog` |
 
 ## When something is wrong
@@ -16,7 +16,7 @@
 
 **`PostingIsLate`: a bill was tried six times.** The service goes on by itself. Check whether SAP is available. Do not post the bill by hand, or it may exist twice.
 
-**`PostingNeedsPerson`: ten tries without a clear answer.** Look in SAP for our reference, for example `QB-1000-2`. If the bill is there, enter its document number in our database with `ops.FinishPosting`. If it is not, set the posting back to *Waiting*. Two people do this together.
+**`PostingNeedsPerson`: ten tries without a clear answer.** Look in SAP for our reference, for example `QB-1000-2`. Then press *Try again* on the support screen. The service looks for the reference first. When the bill is there, it only takes over the number. When it is not, it sends the bill. **`AccrualNeedsPerson`** is the same for an accrual, with a reference like `QA-7`.
 
 **`ProjectLoadIsLate`: somebody waits for a project.** Usually the project does not exist in SAP or SAP is slow. Look at the log of `sync-worker`.
 
