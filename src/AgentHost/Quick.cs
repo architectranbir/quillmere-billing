@@ -57,6 +57,15 @@ public static partial class Quick
         return null;
     }
 
+    public static string Total(JsonElement bill) => Money(bill.GetProperty("totalToBill").GetDecimal(), Text(bill, "currency"));
+
+    /// <summary>A correct text for the customer without a model.</summary>
+    public static string BillText(JsonElement bill)
+    {
+        var work = bill.GetProperty("lines").EnumerateArray().Where(l => l.GetProperty("bill").GetDecimal() > 0).Select(l => Text(l, "text").ToLowerInvariant()).Where(t => t.Length > 0).Distinct().Take(6);
+        return $"Our work on {Text(bill, "projectName")}: {string.Join(", ", work)}. Total {Total(bill)}.";
+    }
+
     private static string WhichFirst(List<JsonElement> projects)
     {
         var ready = projects.Where(p => p.GetProperty("openAmount").GetDecimal() > 0 && Messages(p, "Block").Count == 0 && Text(p, "billStatus") is not ("Submitted" or "Approved"))

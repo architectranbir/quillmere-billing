@@ -12,6 +12,8 @@ public sealed record SourceView(int Number, string Document, string Title, strin
 /// <param name="Kind">Data: from the data by code. Model: written by the model and checked. Refused, HeldBack or Off: no model text.</param>
 public sealed record AnswerView(string Answer, string Kind, IReadOnlyList<SourceView> Sources);
 
+public sealed record DraftView(string Text, bool ByAi);
+
 /// <summary>One question: quick answer from data, or search, one model call and a check of the result.</summary>
 public sealed partial class Assistant(AIAgent agent, PolicySearch search, Database database, IConfiguration settings, ILogger<Assistant> log)
 {
@@ -50,7 +52,7 @@ public sealed partial class Assistant(AIAgent agent, PolicySearch search, Databa
                 return await DoneAsync(new(Answer.NotReliable, "HeldBack", [.. policies.Select(View)]), policies, input, output);
             }
 
-            return await DoneAsync(new(good.Text, "Model", [.. good.Sources.Select(n => View(policies[n - 1], n - 1))]), policies, input, output);
+            return await DoneAsync(new(good.Text, "Model", [.. Answer.SourcesOf(good, policies).Select(n => View(policies[n - 1], n - 1))]), policies, input, output);
         }
         catch (Exception e) when (ModelErrors.IsModelError(e, stop))
         {
@@ -67,6 +69,38 @@ public sealed partial class Assistant(AIAgent agent, PolicySearch search, Databa
             }, CancellationToken.None);
             return view;
         }
+    }
+
+    /// <summary>A draft for the text on the bill. When the model is away or its text does not pass the check, a plain text from the data.</summary>
+    public async Task<DraftView> DraftAsync(string signInName, int billId, string data, CancellationToken stop)
+    {
+        var watch = Stopwatch.StartNew();
+        using var json = JsonDocument.Parse(data);
+        var plain = Quick.BillText(json.RootElement);
+        if (await SettingAsync("AssistantEnabled", stop) == 0)
+        {
+            return new(plain, false);
+        }
+
+        AgentResponse? response = null;
+        try
+        {
+            response = await agent.RunAsync(Answer.Message(data, [], Answer.DraftQuestion), cancellationToken: stop);
+        }
+        catch (Exception e) when (ModelErrors.IsModelError(e, stop))
+        {
+            LogPlainText(log, e);
+        }
+
+        var good = response is null ? null : Answer.Check(data, [], string.Empty, response.Text);
+        var total = Quick.Total(json.RootElement);
+        var byModel = good is { Text.Length: <= 600 } && good.Text.Contains(total, StringComparison.Ordinal);
+        await database.CallAsync("ops.LogAssistant", new
+        {
+            SignInName = signInName, BillId = (int?)billId, Outcome = byModel ? "Draft" : "PlainDraft", Model = (string?)model, Answer.PromptVersion, Sources = (string?)null,
+            InputTokens = (int)(response?.Usage?.InputTokenCount ?? 0), OutputTokens = (int)(response?.Usage?.OutputTokenCount ?? 0), Milliseconds = (int)watch.ElapsedMilliseconds,
+        }, CancellationToken.None);
+        return byModel ? new(good!.Text, true) : new(plain, false);
     }
 
     public async Task<IReadOnlyList<SourceView>> FindAsync(string question, bool rerank, CancellationToken stop) => [.. (await SelectAsync(question, rerank, stop)).Select(View)];
@@ -108,6 +142,9 @@ public sealed partial class Assistant(AIAgent agent, PolicySearch search, Databa
 
     [GeneratedRegex(@"\d{1,2}")]
     private static partial Regex Digits();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "No draft from the model. Using plain text")]
+    private static partial void LogPlainText(ILogger logger, Exception e);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Reranking failed. The search order stays")]
     private static partial void LogNoOrder(ILogger logger, Exception e);

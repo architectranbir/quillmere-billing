@@ -8,7 +8,7 @@ namespace Quillmere.AgentHost;
 public static partial class Answer
 {
     /// <summary>Raise this with every change to the text below. Each answer is logged with it.</summary>
-    public const string PromptVersion = "3";
+    public const string PromptVersion = "4";
 
     public const string Instructions = """
         You help a person who prepares or approves project bills.
@@ -19,6 +19,12 @@ public static partial class Answer
         Never calculate an amount. Copy amounts exactly as they are written.
         You cannot approve, submit, post or change anything. Never say that you did.
         Answer the question first. Use at most four short sentences of plain English, without a list.
+        """;
+
+    public const string DraftQuestion = """
+        Write the text the customer reads on this bill. One or two sentences, at most 60 words.
+        Name the project and the kind of work that is billed, in words the customer knows. End with the sentence: Total <currency sign><totalToBill>.
+        Do not mention write-offs, postponed amounts, rates, findings, people or entry numbers. Do not greet. Write only the text.
         """;
 
     public const string NotReliable = "I could not give a reliable answer from the bill and the policies. Please check the findings on the screen.";
@@ -61,6 +67,24 @@ public static partial class Answer
 
         var known = Numbers(data).Concat(Numbers(question)).Concat(policies.SelectMany(p => Numbers(p.Body))).ToHashSet();
         return Numbers(Source().Replace(answer, string.Empty)).All(n => n <= 10 || known.Contains(n)) ? new(answer, used) : null;
+    }
+
+    /// <summary>
+    /// The sources of an answer. The model does not always write them down. Then we name the policy section that shares most of its words with the answer,
+    /// but only when it is clearly the origin.
+    /// </summary>
+    public static IReadOnlyList<int> SourcesOf(CheckedAnswer answer, IReadOnlyList<PolicySection> policies)
+    {
+        ArgumentNullException.ThrowIfNull(answer);
+        ArgumentNullException.ThrowIfNull(policies);
+        var words = Words.Of(answer.Text).ToHashSet();
+        if (answer.Sources.Count > 0 || policies.Count == 0 || words.Count < 4)
+        {
+            return answer.Sources;
+        }
+
+        var shares = policies.Select((p, i) => (Number: i + 1, Share: (double)words.Intersect(Words.Of($"{p.Heading} {p.Body}")).Count() / words.Count)).MaxBy(x => x.Share);
+        return shares.Share >= 0.5 ? [shares.Number] : [];
     }
 
     private static string Safe(string text) => Tag().Replace(text, string.Empty);

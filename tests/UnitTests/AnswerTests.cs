@@ -17,6 +17,13 @@ public sealed class AnswerTests
         Assert.Equal([1], answer.Sources);
     }
 
+    [Fact]
+    public void A_source_that_the_model_forgot_is_named_when_it_is_clear()
+    {
+        Assert.Equal([1], Answer.SourcesOf(new("Entries older than 180 days are hard to collect.", []), Policy));
+        Assert.Empty(Answer.SourcesOf(new("The customer has not sent any order number so far.", []), Policy));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("The total is 9,999.")]

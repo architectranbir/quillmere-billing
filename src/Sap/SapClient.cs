@@ -14,7 +14,9 @@ public sealed record SapProjectRef(string ProjectId, DateTime? ChangedOn);
 
 public sealed record SapBillLine(string EntryId, decimal Bill, decimal Postpone, decimal WriteOff, string? Reason);
 
-public sealed record SapBill(string Reference, string ProjectId, IReadOnlyList<SapBillLine> Lines);
+public sealed record SapBill(string Reference, string ProjectId, string? Text, IReadOnlyList<SapBillLine> Lines);
+
+public sealed record SapAccrual(string Reference, string ProjectId, string ItemId, decimal Amount);
 
 public enum PostOutcome
 {
@@ -59,18 +61,25 @@ public sealed class SapClient(HttpClient http)
         await http.GetFromJsonAsync<List<SapProjectRef>>(changedSince is { } t ? $"projects?changedSince={t:yyyy-MM-ddTHH:mm:ss.fffZ}" : "projects", stop) ?? [];
 
     /// <summary>Looks for a bill by our reference. Null when SAP does not have it.</summary>
-    public async Task<string?> FindBillAsync(string reference, CancellationToken stop)
+    public Task<string?> FindBillAsync(string reference, CancellationToken stop) => FindAsync("bills", reference, stop);
+
+    public Task<string?> FindAccrualAsync(string reference, CancellationToken stop) => FindAsync("accruals", reference, stop);
+
+    public Task<PostResult> PostBillAsync(SapBill bill, CancellationToken stop) => PostAsync("bills", bill, stop);
+
+    public Task<PostResult> PostAccrualAsync(SapAccrual accrual, CancellationToken stop) => PostAsync("accruals", accrual, stop);
+
+    private async Task<string?> FindAsync(string kind, string reference, CancellationToken stop)
     {
-        var found = await http.GetFromJsonAsync<List<Saved>>($"bills?reference={Uri.EscapeDataString(reference)}", stop);
+        var found = await http.GetFromJsonAsync<List<Saved>>($"{kind}?reference={Uri.EscapeDataString(reference)}", stop);
         return found is [var first, ..] ? first.Document : null;
     }
 
-    public async Task<PostResult> PostBillAsync(SapBill bill, CancellationToken stop)
+    private async Task<PostResult> PostAsync<T>(string kind, T document, CancellationToken stop)
     {
-        ArgumentNullException.ThrowIfNull(bill);
         try
         {
-            using var response = await http.PostAsJsonAsync("bills", bill, stop);
+            using var response = await http.PostAsJsonAsync(kind, document, stop);
             if (response.IsSuccessStatusCode)
             {
                 var saved = await response.Content.ReadFromJsonAsync<Saved>(stop);

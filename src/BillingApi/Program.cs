@@ -58,6 +58,16 @@ api.MapPost("/bills/{billId:int}/submit", async (int billId, SubmitBill submit, 
     await bills.SubmitAsync(billId, submit, stop);
     return Results.NoContent();
 });
+api.MapPost("/bills/{billId:int}/accruals", async (int billId, AccrueItem item, Bills bills, CancellationToken stop) =>
+{
+    await bills.AccrueAsync(billId, item.ItemId, stop);
+    return Results.Accepted();
+});
+api.MapPost("/bills/{billId:int}/refresh", async (int billId, Bills bills, CancellationToken stop) =>
+{
+    await bills.RefreshAsync(billId, stop);
+    return Results.NoContent();
+});
 api.MapPost("/bills/{billId:int}/decision", async (int billId, DecideBill decide, Bills bills, CancellationToken stop) =>
 {
     await bills.DecideAsync(billId, decide, stop);
@@ -70,7 +80,8 @@ api.MapGet("/bills/{billId:int}/facts", async (int billId, Bills bills, Cancella
     var v = await bills.ViewAsync(billId, stop);
     return new
     {
-        v.Bill.ProjectId, v.Bill.ProjectName, Customer = v.Bill.CustomerName, v.Bill.Currency, v.Bill.BillingCurrency, v.Bill.PurchaseOrder, v.Bill.Status, v.WriteOffLimit, v.Bill.DataAsOf,
+        v.Bill.ProjectId, v.Bill.ProjectName, Customer = v.Bill.CustomerName, v.Bill.Currency, v.Bill.BillingCurrency, v.Bill.PurchaseOrder, v.Bill.Status, v.WriteOffLimit, v.Bill.DataAsOf, Tax = v.Money.TaxDescription, v.Money.IsFixedPrice, v.Money.ContractValue, v.Money.BilledToDate,
+        TextForCustomer = v.Text?.Text, NotBookedYet = v.Pending.Select(p => new { p.Text, p.Amount, p.AccrualStatus }),
         TotalOpen = v.Lines.Sum(l => l.OpenAmount), TotalToBill = v.Lines.Sum(l => l.Bill), TotalPostponed = v.Lines.Sum(l => l.Postpone), TotalWrittenOff = v.Lines.Sum(l => l.WriteOff),
         Lines = v.Lines.Select(l => new { l.EntryId, l.Type, l.Text, l.Grade, l.Quantity, l.AppliedRate, l.AgreedRate, l.OpenAmount, l.Bill, l.Postpone, l.WriteOff, l.Reason }),
         Findings = v.Findings.Select(f => new { f.Rule, f.Severity, f.Message, f.EntryId }),
@@ -85,3 +96,5 @@ api.MapGet("/projects/facts", async (Queue queue, CancellationToken stop) => new
 api.MapGet("/approvals", (Queue queue, CancellationToken stop) => queue.ApprovalsAsync(stop));
 
 app.Run();
+
+internal sealed record AccrueItem(string ItemId);

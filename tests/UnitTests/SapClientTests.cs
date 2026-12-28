@@ -6,7 +6,7 @@ namespace Quillmere.UnitTests;
 
 public sealed class SapClientTests
 {
-    private static readonly SapBill Bill = new("QB-1-1", "P1", []);
+    private static readonly SapBill Bill = new("QB-1-1", "P1", null, []);
 
     private static async Task<PostResult> PostAsync(Func<HttpResponseMessage> answer)
     {

@@ -1,18 +1,19 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Quillmere.RulesContract;
 
 namespace Quillmere.RulesService;
 
 /// <summary>The billing checks. Only facts in, only findings out, so every rule is easy to test.</summary>
-public static class BillRules
+public static partial class BillRules
 {
     /// <summary>Raise this with every change to a rule.</summary>
-    public const string Version = "2";
+    public const string Version = "3";
 
     public static CheckResult Check(BillFacts bill)
     {
         ArgumentNullException.ThrowIfNull(bill);
-        return new(bill.ProjectId, Version, [.. Bill(bill), .. bill.Lines.SelectMany(l => Line(l, bill)), .. Totals(bill)]);
+        return new(bill.ProjectId, Version, [.. Bill(bill), .. Tax(bill), .. FixedPrice(bill), .. Pending(bill), .. TextOf(bill), .. bill.Lines.SelectMany(l => Line(l, bill)), .. Totals(bill)]);
     }
 
     private static IEnumerable<Finding> Bill(BillFacts b)
@@ -34,7 +35,7 @@ public static class BillRules
 
         if (!Empty(b.BillingCurrency) && b.BillingCurrency != b.Currency)
         {
-            yield return new("B04", $"B04:{b.Currency}:{b.BillingCurrency}", Severity.Confirm, $"The project is in {b.Currency}, but the customer is billed in {b.BillingCurrency}. SAP converts the amount. Confirm the currency.");
+            yield return new("B04", $"B04:{b.Currency}:{b.BillingCurrency}", Severity.Confirm, $"The project is in {b.Currency}, but the customer is billed in {b.BillingCurrency}. {(b.ExchangeRate is { } rate ? $"At {rate.ToString("0.####", CultureInfo.InvariantCulture)} ({b.ExchangeSource}, {b.ExchangeDate:dd.MM.yyyy}) that is about {Number(Math.Round(b.Lines.Sum(l => l.Bill) * rate, 2))} {b.BillingCurrency}. SAP converts with the rate of the day." : "SAP converts the amount.")} Confirm the currency.");
         }
 
         if (b.IsMemberFirm && Empty(b.EndClient))
@@ -48,8 +49,70 @@ public static class BillRules
         }
     }
 
+    private static IEnumerable<Finding> Tax(BillFacts b)
+    {
+        if (Empty(b.TaxDescription))
+        {
+            yield return new("B07", $"B07:{b.TaxCode}", Severity.Block, "The tax code is missing or unknown. Ask the billing team to correct it in SAP.");
+        }
+        else if (b.TaxNeedsConfirmation)
+        {
+            yield return new("B08", $"B08:{b.TaxCode}", Severity.Confirm, $"No tax is added: {b.TaxDescription}. Confirm that this is right for this customer.");
+        }
+    }
+
+    private static IEnumerable<Finding> FixedPrice(BillFacts b)
+    {
+        var after = (b.BilledToDate ?? 0) + b.Lines.Sum(l => l.Bill);
+        if (b is { IsFixedPrice: true, ContractValue: { } contract } && after > contract)
+        {
+            yield return new("F02", $"F02:{Number(after)}", Severity.Block, $"With this bill, {Number(after)} would be billed. The contract is worth {Number(contract)}.");
+        }
+    }
+
+    private static IEnumerable<Finding> Pending(BillFacts b)
+    {
+        var total = b.Pending.Sum(p => p.Amount);
+        if (total > b.PendingLimit)
+        {
+            yield return new("A01", $"A01:{string.Join(',', b.Pending.Select(p => p.ItemId))}:{Number(total)}", Severity.Confirm, $"Costs of {Number(total)} are not booked yet. Add them as an accrual, or confirm that the bill goes out without them.");
+        }
+    }
+
+    private static IEnumerable<Finding> TextOf(BillFacts b)
+    {
+        if (Empty(b.Text))
+        {
+            yield return new("N02", "N02", Severity.Advice, "The bill has no text for the customer.");
+            yield break;
+        }
+
+        // An amount in the text must be the amount of the bill. Dates and short numbers are not amounts.
+        var bill = b.Lines.Sum(l => l.Bill);
+        foreach (Match m in Amount().Matches(b.Text!))
+        {
+            if (decimal.TryParse(m.Groups[1].Value.Replace(",", string.Empty, StringComparison.Ordinal), NumberStyles.Number, CultureInfo.InvariantCulture, out var stated) && stated != bill)
+            {
+                yield return new("N01", $"N01:{Number(stated)}:{Number(bill)}", Severity.Block, $"The text for the customer says {Number(stated)}, but the bill is {Number(bill)}. Correct the text.");
+            }
+        }
+    }
+
+    [GeneratedRegex(@"(?:[£€$]\s?|\b(?:GBP|EUR|USD)\s)(\d[\d,]*(?:\.\d+)?)")]
+    private static partial Regex Amount();
+
     private static IEnumerable<Finding> Line(LineFacts l, BillFacts b)
     {
+        if (l is { Type: "Milestone", IsNotDueYet: true, Bill: > 0 })
+        {
+            yield return new("F01", $"F01:{l.EntryId}", Severity.Block, "This milestone is not due yet. Postpone it.", l.EntryId);
+        }
+
+        if (l is { Type: "Expense", ExpenseType: { Length: > 0 } type } && !b.PlannedExpenses.Contains(type, StringComparer.OrdinalIgnoreCase))
+        {
+            yield return new("L07", $"L07:{l.EntryId}", Severity.Advice, $"{type} is not in the plan of this project.", l.EntryId);
+        }
+
         if (l is { AppliedRate: { } above, RateCap: { } cap } && above > cap)
         {
             yield return new("L01", $"L01:{l.EntryId}:{Number(above)}:{Number(cap)}", Severity.Block, $"The rate is {Number(above)}, above the highest allowed rate of {Number(cap)}. Correct it in SAP.", l.EntryId);
@@ -90,10 +153,14 @@ public static class BillRules
             yield return new("T01", $"T01:{Number(writeOff)}", Severity.Advice, $"The write-off is {Number(writeOff)}, above the limit of {Number(b.WriteOffLimit)}. The approver will see this.");
         }
 
-        var hours = b.Lines.Where(l => l.Type == "Time").Sum(l => l.Quantity);
-        if (hours > b.PlannedHours)
+        foreach (var group in b.Lines.Where(l => l.Type == "Time").GroupBy(l => l.WorkPackage))
         {
-            yield return new("T02", $"T02:{Number(hours)}", Severity.Advice, $"The bill has {Number(hours)} hours. The plan has {Number(b.PlannedHours)}.");
+            var hours = group.Sum(l => l.Quantity);
+            var planned = b.Plan.Where(p => p.WorkPackage == group.Key).Sum(p => p.Hours);
+            if (hours > planned)
+            {
+                yield return new("T02", $"T02:{group.Key}:{Number(hours)}", Severity.Advice, $"{group.Key ?? "The project"} has {Number(hours)} hours. The plan has {Number(planned)}.");
+            }
         }
     }
 

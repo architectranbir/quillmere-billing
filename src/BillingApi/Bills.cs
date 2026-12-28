@@ -8,13 +8,21 @@ public sealed record BillHead(
     int BillId, string ProjectId, string ProjectName, string? CustomerName, string Currency, string? PurchaseOrder, string Status, int Version, string PreparedBy, DateTime DataAsOf, string? SapDocument,
     string? ContentHash, string? DecisionComment, string? PostingStatus, string? PostingMessage, string? BillingCurrency, string? BusinessUnit, DateTime? RequestedAt);
 
+/// <summary>What SAP will add or needs to know. Tax and other currency are estimates until SAP has posted the bill.</summary>
+public sealed record MoneyView(
+    string? TaxDescription, decimal? TaxPercentage, decimal? ExchangeRate, DateTime? ExchangeDate, string? ExchangeSource, bool IsFixedPrice, decimal? ContractValue, decimal? BilledToDate, decimal? OpenCost, decimal? PlannedMargin);
+
+public sealed record PendingView(string ItemId, string Type, string Text, decimal Amount, DateTime? ExpectedOn, string? AccrualStatus, string? SapDocument, string? Message);
+
+public sealed record BillTextView(string Text, bool DraftedByAi);
+
 public sealed record HistoryRow(DateTime At, string Who, string Action, string? Detail);
 
-public sealed record BillView(BillHead Bill, IReadOnlyList<Row> Lines, IReadOnlyList<Finding> Findings, IReadOnlyList<HistoryRow> History, decimal WriteOffLimit, bool NeedsSave, bool CanEdit, bool CanDecide);
+public sealed record BillView(BillHead Bill, IReadOnlyList<Row> Lines, IReadOnlyList<Finding> Findings, IReadOnlyList<HistoryRow> History, decimal WriteOffLimit, MoneyView Money, BillTextView? Text, IReadOnlyList<PendingView> Pending, bool NeedsSave, bool CanEdit, bool CanDecide);
 
 public sealed record LineChoice(string EntryId, decimal Bill, decimal Postpone, decimal WriteOff, string? Reason);
 
-public sealed record SaveBill(int ExpectedVersion, IReadOnlyList<LineChoice> Lines);
+public sealed record SaveBill(int ExpectedVersion, IReadOnlyList<LineChoice> Lines, string? Text = null, bool DraftedByAi = false);
 
 public sealed record SubmitBill(int Version, IReadOnlyList<string>? Confirmed);
 
@@ -37,7 +45,7 @@ public sealed class Bills(Database database, Access access, SyncClient sync, Fac
         var works = await WorksOnAsync(me, head.ProjectId, stop);
         var prepared = await PreparedAsync(me, billId, stop);
         var findings = head.Status is "Posted" or "Rejected" ? [] : await CheckAsync(head.ProjectId, stop);
-        return new(head, lines, findings, history, limit, await NeedsSaveAsync(billId, stop), works && Editable.Contains(head.Status), me.IsApprover && !prepared && head.Status == "Submitted");
+        return new(head, lines, findings, history, limit, await MoneyAsync(head.ProjectId, stop), await TextAsync(billId, head.Version, stop), await PendingAsync(head.ProjectId, stop), await NeedsSaveAsync(billId, stop), works && Editable.Contains(head.Status), me.IsApprover && !prepared && head.Status == "Submitted");
     }
 
     public async Task<int> SaveAsync(int billId, SaveBill save, CancellationToken stop)
@@ -45,7 +53,7 @@ public sealed class Bills(Database database, Access access, SyncClient sync, Fac
         await access.BillAsync(billId, stop);
         var me = await access.PersonAsync(stop);
         return await database.CallAsync<int>(
-            "bill.SaveVersion", new { BillId = billId, save.ExpectedVersion, me.UserId, Lines = JsonSerializer.Serialize(save.Lines, JsonSerializerOptions.Web) }, "NewVersion", stop);
+            "bill.SaveVersion", new { BillId = billId, save.ExpectedVersion, me.UserId, Lines = JsonSerializer.Serialize(save.Lines, JsonSerializerOptions.Web), Text = string.IsNullOrWhiteSpace(save.Text) ? null : save.Text.Trim(), save.DraftedByAi }, "NewVersion", stop);
     }
 
     public async Task SubmitAsync(int billId, SubmitBill submit, CancellationToken stop)
@@ -110,6 +118,44 @@ public sealed class Bills(Database database, Access access, SyncClient sync, Fac
         checkedAt ??= DateTime.UtcNow;
         await database.CallAsync("bill.Decide", new { BillId = billId, VersionNo = decide.Version, ContentHash = hash, me.UserId, decide.Decision, decide.Comment, SapCheckedAt = checkedAt }, stop);
     }
+
+    /// <summary>Asks SAP for an accrual, so a cost that is not booked yet can go on this bill.</summary>
+    public async Task AccrueAsync(int billId, string itemId, CancellationToken stop)
+    {
+        await access.BillAsync(billId, stop);
+        var me = await access.PersonAsync(stop);
+        var projectId = await database.SingleAsync<string>("SELECT ProjectId FROM bill.Bill WHERE BillId = @billId", new { billId }, stop);
+        await database.CallAsync("ops.RequestAccrual", new { ProjectId = projectId, ItemId = itemId, me.UserId }, stop);
+    }
+
+    /// <summary>Reads the project from SAP again, for example after an accrual was posted.</summary>
+    public async Task RefreshAsync(int billId, CancellationToken stop)
+    {
+        await access.BillAsync(billId, stop);
+        await sync.ProjectAsync((await HeadAsync(billId, stop)).ProjectId, stop);
+    }
+
+    private async Task<MoneyView> MoneyAsync(string projectId, CancellationToken stop) => (await database.SingleAsync<MoneyView>(
+        """
+        SELECT t.Description AS TaxDescription, t.Percentage AS TaxPercentage, x.Rate AS ExchangeRate, CAST(x.RateDate AS datetime2(0)) AS ExchangeDate, x.Source AS ExchangeSource,
+          ISNULL(d.IsFixedPrice, CAST(0 AS bit)) AS IsFixedPrice, d.ContractValue, d.BilledToDate, d.OpenCost, d.PlannedMargin
+        FROM sap.Project p LEFT JOIN sap.BillingDetail d ON d.ProjectId = p.ProjectId
+        OUTER APPLY (SELECT TOP (1) Description, Percentage FROM ref.TaxCode WHERE Code = d.TaxCode AND ValidFrom <= SYSUTCDATETIME() ORDER BY ValidFrom DESC) t
+        OUTER APPLY (SELECT TOP (1) Rate, RateDate, Source FROM sap.ExchangeRate WHERE FromCurrency = p.Currency AND ToCurrency = d.BillingCurrency ORDER BY RateDate DESC) x
+        WHERE p.ProjectId = @projectId
+        """,
+        new { projectId }, stop))!;
+
+    private Task<BillTextView?> TextAsync(int billId, int version, CancellationToken stop) =>
+        database.SingleAsync<BillTextView>("SELECT Text, DraftedByAi FROM bill.BillText WHERE BillId = @billId AND VersionNo = @version", new { billId, version }, stop);
+
+    private Task<IReadOnlyList<PendingView>> PendingAsync(string projectId, CancellationToken stop) => database.QueryAsync<PendingView>(
+        """
+        SELECT i.ItemId, i.ItemType AS Type, i.ItemText AS Text, i.Amount, CAST(i.ExpectedOn AS datetime2(0)) AS ExpectedOn, a.Status AS AccrualStatus, a.SapDocument, a.Message
+        FROM sap.PendingItem i OUTER APPLY (SELECT TOP (1) Status, SapDocument, Message FROM ops.Accrual WHERE ProjectId = i.ProjectId AND ItemId = i.ItemId ORDER BY AccrualId DESC) a
+        WHERE i.ProjectId = @projectId ORDER BY i.ItemId
+        """,
+        new { projectId }, stop);
 
     private async Task<DateTime> CheckAgainstSapAsync(int billId, int version, CancellationToken stop)
     {
