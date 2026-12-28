@@ -112,7 +112,7 @@ up() {
   fi
   echo; create_db billing; apply_all billing; make_users
   echo "Building and starting the services. The first time takes several minutes."
-  docker compose build --quiet || fail "The build failed. Run: docker compose build"
+  docker compose build --quiet >/dev/null 2>&1 || { docker compose --progress plain build 2>&1 | grep -iE "error|fail" | sort -u | head -40; fail "The build failed. For everything, run: docker compose --progress plain build"; }
   docker compose up -d --remove-orphans --wait --wait-timeout 240 || { docker compose ps -a; fail "Not everything started. Look at: docker compose logs <service>"; }
   echo "Ready: http://localhost:$(value WEB_PORT)"
 }
