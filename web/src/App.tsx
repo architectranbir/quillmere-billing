@@ -30,13 +30,14 @@ export function App() {
   useEffect(() => { void load(); }, [load]);
   const ask = useCallback((question?: string) => { setFirst(question ? { question, billId: context.billId } : undefined); setAsking(true); }, [context.billId]);
 
-  if (problem) return <main><Message kind="error">{problem}</Message></main>;
+  // With company sign-in, the person is signed out there too.
+  const signOut = () => post<{ next: string | null }>('/auth/sign-out').then(({ next }) => { if (next) location.assign(next); else { go('/'); setAsking(false); setProblem(undefined); setMe(null); } });
+  if (problem) return <main><Message kind="error">{problem}</Message><div><button className="second" onClick={signOut}>Sign out</button></div></main>;
   if (me === undefined) return <main><Loading>Loading</Loading></main>;
   if (me === null) return <SignIn done={load} />;
 
   const bill = /^\/bills\/(\d+)$/.exec(address)?.[1];
   const approvals = !bill && (address === '/approvals' || (address === '/' && me.isApprover));
-  const signOut = () => post('/auth/sign-out').then(() => { go('/'); setAsking(false); setMe(null); });
   return (
     <div className={asking ? 'app asking' : 'app'}>
       <header className="top">
@@ -60,10 +61,10 @@ export function App() {
 }
 
 function SignIn({ done }: { done: () => Promise<void> }) {
-  const [users, setUsers] = useState<TestUser[]>([]);
-  const [problem, setProblem] = useState<string>();
+  const [users, setUsers] = useState<TestUser[] | null>([]);
+  const [problem, setProblem] = useState(location.hash === '#failed' ? 'The sign-in did not work. Please try again.' : undefined);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { get<TestUser[]>('/auth/users').then(setUsers, (e: ApiError) => setProblem(e.message)); }, []);
+  useEffect(() => { get<{ testUsers: TestUser[] | null }>('/auth/options').then((o) => setUsers(o.testUsers), (e: ApiError) => setProblem(e.message)); }, []);
   const signIn = (signInName: string) => { setBusy(true); post('/auth/sign-in', { signInName }).then(done).catch((e: ApiError) => { setProblem(e.message); setBusy(false); }); };
   return (
     <>
@@ -72,7 +73,7 @@ function SignIn({ done }: { done: () => Promise<void> }) {
         <h1>Sign in</h1>
         <p className="lead">Prepare, check and approve project bills before they go to SAP.</p>
         {problem && <Message kind="error">{problem}</Message>}
-        <ul className="card people">
+        {users === null ? <div><a className="primary" href="/auth/start">Sign in with your company account</a></div> : <ul className="card people">
           {users.map((u) => (
             <li key={u.signInName}>
               <button disabled={busy} aria-label={`Sign in as ${u.displayName}`} onClick={() => signIn(u.signInName)}>
@@ -81,8 +82,8 @@ function SignIn({ done }: { done: () => Promise<void> }) {
               </button>
             </li>
           ))}
-        </ul>
-        <p className="muted">This is a development system. All people, customers and amounts are made up.</p>
+        </ul>}
+        {users && <p className="muted">This is a development system. All people, customers and amounts are made up.</p>}
       </main>
     </>
   );

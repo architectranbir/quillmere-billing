@@ -1,0 +1,35 @@
+# The same services, signed in and connected as in Azure, with a stand-in for Entra ID. Start it with ./dev.sh entra
+x-entra: &entra
+  Auth__Mode: EntraId
+  Auth__TestKey: ""
+  Auth__Authority: http://entra:4005/v2.0
+  Auth__Audience: quillmere-api
+  Auth__Api: api://quillmere
+  IDENTITY_ENDPOINT: http://entra:4005/identity
+  IDENTITY_HEADER: for-tests
+
+services:
+  entra:
+    build: dev/entra-stub
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment: { REDIRECT_URL: "http://localhost:${WEB_PORT:-5080}/auth/callback" }
+    ports: ["127.0.0.1:4015:4005"]
+    networks: [app, edge]
+  web-bff:
+    environment: { <<: *entra, AZURE_CLIENT_ID: id-web-bff, Auth__ClientId: quillmere-web, Auth__PublicAddress: "http://localhost:${WEB_PORT:-5080}" }
+  billing-api:
+    environment: { <<: *entra, AZURE_CLIENT_ID: id-billing-api }
+  rules-service:
+    environment: { <<: *entra, AZURE_CLIENT_ID: id-rules-service }
+  workflow-worker:
+    environment: { <<: *entra, AZURE_CLIENT_ID: id-workflow-worker }
+  sync-worker:
+    environment: { <<: *entra, AZURE_CLIENT_ID: id-sync-worker }
+  sap-gateway-worker:
+    environment: { <<: *entra, AZURE_CLIENT_ID: id-sap-gateway-worker }
+  agent-host:
+    environment: { <<: *entra, AZURE_CLIENT_ID: id-agent-host }
+  monitor-scheduler:
+    environment: { <<: *entra, AZURE_CLIENT_ID: id-monitor-scheduler }

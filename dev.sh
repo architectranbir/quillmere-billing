@@ -154,7 +154,12 @@ e2e() { # the whole flow through the real screens, against the running services
   [ -f .env ] || fail "Start everything first with ./dev.sh up"
   command -v node >/dev/null || fail "Node.js is not installed."
   local web sap; web="http://localhost:$(value WEB_PORT)"; sap="http://localhost:$(value SAP_PORT)"
-  (cd tests/e2e && npm ci --silent && npx playwright install chromium && WEB_URL=$web SAP_URL=$sap npx playwright test)
+  (cd tests/e2e && npm ci --silent && npx playwright install chromium && WEB_URL=$web SAP_URL=$sap npx playwright test "${1:-flow}")
+}
+
+entra() { # the same services with company sign-in, against a stand-in for Entra ID. ./dev.sh up brings the test users back
+  export COMPOSE_FILE=compose.yaml:compose.entra.yaml
+  up; e2e entra
 }
 
 evaluate() { # measures the search and the answers of the assistant
@@ -178,10 +183,11 @@ case "${1:-}" in
   up) up ;;
   test) run_tests ;;
   e2e) e2e ;;
+  entra) entra ;;
   evaluate) evaluate ;;
   model) model ;;
   doctor) doctor ;;
   down) docker compose down ;;
   reset) docker compose down --volumes; echo "All local data is deleted. Start again with ./dev.sh up" ;;
-  *) echo "Usage: ./dev.sh up | test | e2e | evaluate | model | doctor | down | reset"; exit 1 ;;
+  *) echo "Usage: ./dev.sh up | test | e2e | entra | evaluate | model | doctor | down | reset"; exit 1 ;;
 esac

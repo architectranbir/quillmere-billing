@@ -177,9 +177,10 @@ table.rows { width: 100%; border-collapse: separate; border-spacing: 0; }
 .sum { display: grid; line-height: 1.25; }
 .sum strong { font-size: 20px; font-variant-numeric: tabular-nums; }
 .buttons { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+a.primary { display: inline-block; text-decoration: none; }
 .primary, .second, .danger { min-height: 42px; padding: 8px 20px; border-radius: 6px; border: 1px solid var(--brand); font-weight: 600; background: #fff; }
 .primary { background: var(--brand); color: #fff; }
-.primary:hover:enabled { background: var(--brand-dark); }
+.primary:hover:enabled, a.primary:hover { background: var(--brand-dark); }
 .second { border-color: #8b8784; }
 .second:hover:enabled { background: var(--line-soft); }
 .danger { border-color: var(--red); color: var(--red); }

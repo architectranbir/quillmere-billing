@@ -26,18 +26,16 @@
 |---|---|---|
 | SAP addresses and field names | `src/Sap`, and `sap.ApplyProject` if the data differs | The ones here are our own |
 | Which SAP roles give access | `src/SyncWorker` and `specs/001` | Assumed: Manager only |
-| Sign-in | `src/Platform/Tokens.cs`, `src/WebBff` | Entra ID instead of test users |
+| Sign-in | The settings `Auth__*` | Entra ID is built. The two app registrations are described in [`infra/README.md`](../infra/README.md) |
 | Rules and limits | `src/RulesService`, `ref.Setting`, `ref.RateCap`, `ref.WriteOffLimit` | Values here are examples. See the end of `docs/billing-rules.md` |
 | Policies | `knowledge` | Ours are invented. Use the approved ones of the client |
 | Texts and look | `web/src`, colours at the top of `style.css` | Client design |
-| AI model | Settings `Ai__*` | Address and model come from configuration. Managed identity needs a small change in `src/AgentHost` |
+| AI model | Settings `Ai__*` | Address and model come from configuration. In Azure it signs in with its managed identity |
 
 ## Still missing for production
 
-- Entra ID sign-in, managed identities and Key Vault
-- Terraform in `infra` applied and tested, a firewall, and pipelines for each environment
-- Shared keys for the session cookie, so web-bff can run more than one copy
-- Central logs. The services already send OpenTelemetry when `OTEL_EXPORTER_OTLP_ENDPOINT` is set
+- The first real run in Azure. Sign-in is tested against a stand-in, Terraform is only checked. The database with managed identity, the shared cookie keys, telemetry and the AI model with managed identity were never run
+- Pipelines that release to each environment with an approval
 - Reminders as messages. Today they are only saved. It needs the mail or chat service of the client
 - Load test, penetration test, and restore test
 - An evaluation with real questions and the real model, agreed with the business

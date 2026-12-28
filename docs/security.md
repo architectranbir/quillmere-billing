@@ -40,8 +40,19 @@ The controls and their tests are in [The assistant](assistant.md). This table sh
 | A package, an image or a setting has a known serious problem | The build stops | CI: NuGet audit, Trivy |
 | A build step is replaced by its author | Actions are fixed to one commit | CI |
 
-Between services on a laptop, one shared key signs all tokens. A service that knows it could speak for any user. In Azure, Entra ID and managed identities replace it. The services refuse to start with the test sign-in when the environment is Production.
+## Sign-in
+
+| Threat | Control | Tested by |
+|---|---|---|
+| A token is stolen from the browser | The browser only gets an encrypted cookie that scripts cannot read | Sign-in test |
+| Somebody answers in the name of Entra ID | PKCE, state and nonce. A made-up answer signs nobody in | Sign-in test |
+| A service pretends to be a person, or the other way round | People have a scope, services have a role, and each is refused in the place of the other | Unit test |
+| Somebody left the company | A new token is needed about every hour. When Entra ID refuses it, the session ends | Sign-in test |
+| A client secret leaks | There is none. The managed identity proves who the application is | Sign-in test |
+| An email address is given to someone else | People are found by their object ID | |
+
+On a laptop with test users, one shared key signs all tokens. A service that knows it could speak for any user. That is why the services refuse to start with test users when the environment is Production.
 
 ## Not covered on a laptop
 
-Code scanning with CodeQL (needs a GitHub licence for private repositories), Entra ID sign-in, private network, web application firewall, Key Vault, central logging and penetration tests. These belong to the Azure step.
+Code scanning with CodeQL (needs a GitHub licence for private repositories), the real Entra ID, private network, web application firewall, Key Vault, central logging and penetration tests. These belong to the Azure step.

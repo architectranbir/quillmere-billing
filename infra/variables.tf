@@ -33,6 +33,26 @@ variable "image_tag" {
   description = "Version of the container images. The same tag moves from test to production."
 }
 
+variable "web" {
+  type        = object({ host_name = string, certificate_secret_id = string, allowed_from = list(string) })
+  description = "Address people use, its certificate in the vault, and the company networks that may open it."
+}
+
+variable "sign_in" {
+  type        = object({ web_client_id = string, api_client_id = string, api_address = string })
+  description = "The two app registrations in Entra ID. The identity team creates them, see the README."
+}
+
+variable "alert_email" {
+  type        = string
+  description = "Mailbox of the team on call."
+}
+
+variable "monthly_budget" {
+  type        = object({ amount = number, start = string })
+  description = "Budget in the currency of the subscription, and its first day, for example 2027-01-01T00:00:00Z."
+}
+
 variable "sap_base_url" {
   type        = string
   description = "Address of the SAP interfaces on the integration platform."

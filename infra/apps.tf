@@ -61,6 +61,37 @@ resource "azurerm_container_app" "service" {
         value = "EntraId"
       }
       env {
+        name  = "Auth__Authority"
+        value = "https://login.microsoftonline.com/${data.azurerm_client_config.current.tenant_id}/v2.0"
+      }
+      env {
+        name  = "Auth__Audience"
+        value = var.sign_in.api_client_id
+      }
+      env {
+        name  = "Auth__Api"
+        value = var.sign_in.api_address
+      }
+      dynamic "env" {
+        for_each = each.key == "web-bff" ? {
+          Auth__ClientId       = var.sign_in.web_client_id
+          Auth__PublicAddress  = "https://${var.web.host_name}"
+          CookieKeys__Blob     = "${azurerm_storage_account.keys.primary_blob_endpoint}${azurerm_storage_container.keys.name}/keys.xml"
+          CookieKeys__VaultKey = "${azurerm_key_vault.main.vault_uri}keys/${azapi_resource.cookie_key.name}"
+        } : {}
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+      dynamic "env" {
+        for_each = each.key == "workflow-worker" ? ["on"] : []
+        content {
+          name  = "Workflow__ConnectionString"
+          value = "Endpoint=${azapi_resource.scheduler.output.properties.endpoint};TaskHub=${azapi_resource.task_hub.name};Authentication=ManagedIdentity;ClientID=${azurerm_user_assigned_identity.service[each.key].client_id}"
+        }
+      }
+      env {
         name  = "AZURE_CLIENT_ID"
         value = azurerm_user_assigned_identity.service[each.key].client_id
       }
@@ -83,7 +114,7 @@ resource "azurerm_container_app" "service" {
         }
       }
       dynamic "env" {
-        for_each = each.key == "agent-host" ? { BaseUrl = "${azurerm_cognitive_account.ai.endpoint}openai/v1/", Model = "chat", EmbeddingModel = "embedding" } : {}
+        for_each = each.key == "agent-host" ? { BaseUrl = "${azurerm_cognitive_account.ai.endpoint}openai/v1/", Model = "chat", EmbeddingModel = "embedding", UseManagedIdentity = "true" } : {}
         content {
           name  = "Ai__${env.key}"
           value = env.value
