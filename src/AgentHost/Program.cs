@@ -17,9 +17,11 @@ builder.AddServiceClient("billing-api");
 // The same code talks to the local model and to Azure OpenAI. Only these settings differ.
 var ai = builder.Configuration.GetSection("Ai");
 var options = new OpenAIClientOptions { Endpoint = new Uri(ai["BaseUrl"]!), NetworkTimeout = TimeSpan.FromSeconds(120), RetryPolicy = new ClientRetryPolicy(0) };
+#pragma warning disable OPENAI001 // The library calls this constructor a preview. Microsoft documents it as the way to sign in without a key.
 var client = ai.GetValue<bool>("UseManagedIdentity")
     ? new OpenAIClient(new BearerTokenPolicy(AzureIdentity.Create(builder.Configuration), "https://cognitiveservices.azure.com/.default"), options)
     : new OpenAIClient(new ApiKeyCredential(ai["Key"] is { Length: > 0 } key ? key : "local"), options);
+#pragma warning restore OPENAI001
 
 // Short explanations need no long reasoning. It would only make people wait. The limit stops an answer that never ends.
 builder.Services.AddSingleton<AIAgent>(_ => client.GetChatClient(ai["Model"]!).AsAIAgent(new ChatClientAgentOptions

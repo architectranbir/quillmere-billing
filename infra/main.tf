@@ -114,6 +114,7 @@ resource "azurerm_storage_account" "keys" {
   allow_nested_items_to_be_public = false
   public_network_access_enabled   = false
   network_rules {
+    bypass         = ["AzureServices"]
     default_action = "Deny"
   }
   tags = local.tags
