@@ -133,14 +133,14 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
   const set = (entryId: string, part: Partial<Choice>) => setChoices((all) => ({ ...all, [entryId]: { ...all[entryId]!, ...part } }));
 
   const writeOff = total('writeOff');
-  // Naming the reasons gives a small model a clear question. The server takes 500 characters.
-  const words = [...new Set(reasons.map((l) => `"${l.reason}"`))].join(', ').slice(0, 400);
-  const compare = reasons.length === 1 ? `Is ${words} a good enough reason for a write-off?` : `Are these good enough reasons for a write-off: ${words}?`;
   // The server decides. This only tells the person beforehand what will happen.
   const why = view.approval.everyBill ? 'Every bill needs an approval.' : writeOff > view.writeOffLimit ? `The write-off is above the limit of ${show(view.writeOffLimit)}.`
     : view.approval.writeOffPercent > 0 && writeOff * 100 > view.approval.writeOffPercent * openAmount ? `The write-off is more than ${view.approval.writeOffPercent}% of the open amount.` : undefined;
   const over = Math.max(0, writeOff - view.writeOffLimit);
   const reasons = lines.filter((l) => l.writeOff > 0);
+  // Naming the reasons gives a small model a clear question. The server takes 500 characters.
+  const words = [...new Set(reasons.map((l) => `"${l.reason}"`))].join(', ').slice(0, 400);
+  const compare = reasons.length === 1 ? `Is ${words} a good enough reason for a write-off?` : `Are these good enough reasons for a write-off: ${words}?`;
 
   return (
     <>
