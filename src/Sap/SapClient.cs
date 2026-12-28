@@ -1,0 +1,139 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http.Resilience;
+
+namespace Quillmere.Sap;
+
+public sealed record SapAssignment(string ProjectId, string Role);
+
+public sealed record SapProjectRef(string ProjectId, DateTime? ChangedOn);
+
+public sealed record SapBillLine(string EntryId, decimal Bill, decimal Postpone, decimal WriteOff, string? Reason);
+
+public sealed record SapBill(string Reference, string ProjectId, IReadOnlyList<SapBillLine> Lines);
+
+public enum PostOutcome
+{
+    /// <summary>SAP saved the bill.</summary>
+    Posted,
+
+    /// <summary>SAP read the bill and said no.</summary>
+    Refused,
+
+    /// <summary>SAP certainly did not save it. Safe to send again.</summary>
+    Later,
+
+    /// <summary>No clear answer. SAP may have saved it, so look it up before doing anything else.</summary>
+    Unknown,
+}
+
+public sealed record PostResult(PostOutcome Outcome, string? Document = null, string? Message = null);
+
+/// <summary>
+/// The only place that knows the shape of the SAP interfaces. Addresses and field names are assumptions
+/// until they are compared with the real API description. Only this file changes then.
+/// </summary>
+public sealed class SapClient(HttpClient http)
+{
+    public async Task<IReadOnlyList<SapAssignment>> AssignmentsAsync(string partnerId, CancellationToken stop) =>
+        await http.GetFromJsonAsync<List<SapAssignment>>($"assignments?partner={Uri.EscapeDataString(partnerId)}", stop) ?? [];
+
+    /// <summary>One project with everything billing needs, as JSON for sap.ApplyProject. Null when SAP does not have it.</summary>
+    public async Task<string?> ProjectAsync(string projectId, CancellationToken stop)
+    {
+        using var response = await http.GetAsync(new Uri($"projects/{Uri.EscapeDataString(projectId)}", UriKind.Relative), stop);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync(stop);
+    }
+
+    public async Task<IReadOnlyList<SapProjectRef>> ProjectsAsync(DateTime? changedSince, CancellationToken stop) =>
+        await http.GetFromJsonAsync<List<SapProjectRef>>(changedSince is { } t ? $"projects?changedSince={t:yyyy-MM-ddTHH:mm:ss.fffZ}" : "projects", stop) ?? [];
+
+    /// <summary>Looks for a bill by our reference. Null when SAP does not have it.</summary>
+    public async Task<string?> FindBillAsync(string reference, CancellationToken stop)
+    {
+        var found = await http.GetFromJsonAsync<List<Saved>>($"bills?reference={Uri.EscapeDataString(reference)}", stop);
+        return found is [var first, ..] ? first.Document : null;
+    }
+
+    public async Task<PostResult> PostBillAsync(SapBill bill, CancellationToken stop)
+    {
+        ArgumentNullException.ThrowIfNull(bill);
+        try
+        {
+            using var response = await http.PostAsJsonAsync("bills", bill, stop);
+            if (response.IsSuccessStatusCode)
+            {
+                var saved = await response.Content.ReadFromJsonAsync<Saved>(stop);
+                return saved is { Document.Length: > 0 } ? new(PostOutcome.Posted, saved.Document) : new(PostOutcome.Unknown, Message: "SAP answered without a document number.");
+            }
+
+            return await FromStatusAsync(response, stop);
+        }
+        catch (HttpRequestException e) when (e.HttpRequestError is HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError)
+        {
+            return new(PostOutcome.Later, Message: "SAP could not be reached.");
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException || (e is TaskCanceledException && !stop.IsCancellationRequested))
+        {
+            return new(PostOutcome.Unknown, Message: "The answer from SAP was lost.");
+        }
+    }
+
+    private static async Task<PostResult> FromStatusAsync(HttpResponseMessage response, CancellationToken stop) => response.StatusCode switch
+    {
+        // Our reference is already in SAP, so an earlier try worked. The lookup finds the number.
+        HttpStatusCode.Conflict => new(PostOutcome.Unknown, Message: "SAP already has this reference."),
+        HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable => new(PostOutcome.Later, Message: "SAP is busy."),
+        HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity => new(PostOutcome.Refused, Message: await ReasonAsync(response, stop)),
+        HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => new(PostOutcome.Later, Message: "SAP refused our sign-in."),
+        _ => new(PostOutcome.Unknown, Message: $"SAP answered with {(int)response.StatusCode}."),
+    };
+
+    private static async Task<string> ReasonAsync(HttpResponseMessage response, CancellationToken stop)
+    {
+        try
+        {
+            var problem = await response.Content.ReadFromJsonAsync<Problem>(stop);
+            var text = problem?.Message ?? "SAP gave no reason.";
+            return text.Length > 400 ? text[..400] : text;
+        }
+        catch (JsonException)
+        {
+            return "SAP gave no reason.";
+        }
+    }
+
+    private sealed record Saved(string Document);
+
+    private sealed record Problem(string? Message);
+}
+
+public static class SapSetup
+{
+    /// <param name="builder">The service.</param>
+    /// <param name="readOnly">Reading is retried. The gateway decides for itself when to send a bill again.</param>
+    public static void AddSap(this WebApplicationBuilder builder, bool readOnly)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var address = builder.Configuration["Sap:BaseUrl"] ?? throw new InvalidOperationException("Sap:BaseUrl is missing.");
+        var client = builder.Services.AddHttpClient<SapClient>(c =>
+        {
+            c.BaseAddress = new Uri(address.TrimEnd('/') + "/");
+            c.Timeout = TimeSpan.FromSeconds(readOnly ? 40 : 15);
+        });
+        if (readOnly)
+        {
+            client.AddStandardResilienceHandler(o => o.Retry.MaxRetryAttempts = 2);
+        }
+    }
+}

@@ -1,6 +1,6 @@
 # 006 Assistant
 
-**Status:** draft
+**Status:** partly built. Not built yet: source shown with each answer, status answers without a model, the fixed set of 30 questions and the off switch for administrators
 
 **Goal:** Answer a manager's question quickly, from data they may see, with the source.
 

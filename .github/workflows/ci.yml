@@ -10,17 +10,51 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  database:
+  code:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: ./dev.sh up
-      - run: ./dev.sh test
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet build Quillmere.slnx -c Release
+      - run: dotnet run --project tests/UnitTests -c Release --no-build
+      - name: No packages with known security problems
+        run: dotnet package list --project Quillmere.slnx --vulnerable --include-transitive --format json | tee list.json | grep -q '"severity"' && { cat list.json; exit 1; } || true
+
+  app:
+    needs: code
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build and start all services
+        run: ./dev.sh up
+      - name: Database tests
+        run: ./dev.sh test
+      - run: tests/background.sh before
+      - name: End-to-end tests through the screens
+        run: ./dev.sh e2e
+      - name: Services without a screen
+        run: tests/background.sh after
       - name: Data and versions survive a restart
         run: ./dev.sh down && ./dev.sh up
+      - name: Logs
+        if: failure()
+        run: docker compose ps -a; docker compose logs --tail 60 web-bff billing-api rules-service workflow-worker sync-worker sap-gateway-worker agent-host monitor-scheduler sap
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright
+          path: tests/e2e/playwright-report
 
   rules:
     runs-on: ubuntu-latest

@@ -1,6 +1,6 @@
 # 005 Post to SAP without duplicates
 
-**Status:** draft
+**Status:** approved by the owner for this reference repository. The open questions need an answer before a real project
 
 **Goal:** An approved bill reaches SAP once, even when an answer is lost.
 

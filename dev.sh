@@ -23,11 +23,30 @@ check_docker() {
   [ "$mem" -ge 4000000000 ] || fail "Docker has less than 4 GB of memory. With Colima: colima stop, then colima start --cpu 4 --memory 6"
 }
 
-make_env() {
-  [ -f .env ] && return
-  local pw; pw="Qb1-$(openssl rand -hex 16)"
-  (umask 077; sed "s/^MSSQL_SA_PASSWORD=.*/MSSQL_SA_PASSWORD=$pw/" .env.example >.env)
-  echo "Created .env with a random password."
+value() { grep "^$1=" .env | head -1 | cut -d= -f2-; }
+
+make_env() { # keeps every value that is already there
+  local line name value new
+  [ -f .env ] || { (umask 077; : >.env); echo "Created .env with random passwords."; }
+  while IFS= read -r line; do
+    case "$line" in ''|'#'*) continue ;; esac
+    name=${line%%=*}; new=${line#*=}
+    if ! grep -q "^$name=" .env; then
+      [ -n "$new" ] || new="Qb1-$(openssl rand -hex 24)"
+      echo "$name=$new" >>.env
+    fi
+  done <.env.example
+}
+
+make_users() { # one database user for each service, with only the rights of its role
+  local pair name role password
+  { for pair in billing_api:DB_BILLING_API sync_worker:DB_SYNC_WORKER sap_gateway:DB_SAP_GATEWAY workflow_worker:DB_WORKFLOW_WORKER monitor:DB_MONITOR; do
+      name=${pair%%:*}; role="svc_$name"; password=$(value "${pair#*:}")
+      echo "IF USER_ID('$name') IS NULL CREATE USER [$name] WITH PASSWORD = '$password'; ELSE ALTER USER [$name] WITH PASSWORD = '$password';"
+      echo "GO"
+      echo "ALTER ROLE [$role] ADD MEMBER [$name];"
+      echo "GO"
+    done; } | sql billing
 }
 
 apply_all() { # apply_all <database>
@@ -82,7 +101,7 @@ wait_for_sql() { # returns 1 when there is no sign-in after 2 minutes or the con
 
 up() {
   check_docker; make_env
-  docker compose up -d
+  docker compose up -d sql
   printf 'Waiting for the database'
   if ! wait_for_sql; then
     # The first start of the preview image can fail while it sets the sa password.
@@ -91,8 +110,11 @@ up() {
     docker compose restart sql >/dev/null 2>&1
     wait_for_sql || { echo; save_logs; fail "The database did not start. Details are in sql-first.log and sql.log. Next: ./dev.sh doctor"; }
   fi
-  echo; create_db billing; apply_all billing
-  echo "Ready: 127.0.0.1, port $(grep '^SQL_PORT=' .env | cut -d= -f2), database billing."
+  echo; create_db billing; apply_all billing; make_users
+  echo "Building and starting the services. The first time takes several minutes."
+  docker compose build --quiet >/dev/null 2>&1 || { docker compose --progress plain build 2>&1 | grep -iE "error|fail" | sort -u | head -40; fail "The build failed. For everything, run: docker compose --progress plain build"; }
+  docker compose up -d --remove-orphans --wait --wait-timeout 240 || { docker compose ps -a; fail "Not everything started. Look at: docker compose logs <service>"; }
+  echo "Ready: http://localhost:$(value WEB_PORT)"
 }
 
 doctor() { # starts the image as in Microsoft's guide, without our volume, to see whose fault it is
@@ -127,10 +149,16 @@ run_tests() { # in a new database each time, so your own data is not touched
   echo "All database tests passed."
 }
 
+e2e() { # the whole flow through the real screens, against the running services
+  [ -f .env ] || fail "Start everything first with ./dev.sh up"
+  command -v node >/dev/null || fail "Node.js is not installed."
+  local web sap; web="http://localhost:$(value WEB_PORT)"; sap="http://localhost:$(value SAP_PORT)"
+  (cd tests/e2e && npm ci --silent && npx playwright install chromium && WEB_URL=$web SAP_URL=$sap npx playwright test)
+}
+
 model() {
   local name url
-  name=$(grep '^AI_MODEL=' "$([ -f .env ] && echo .env || echo .env.example)" | cut -d= -f2)
-  url=$(grep '^AI_BASE_URL=' "$([ -f .env ] && echo .env || echo .env.example)" | cut -d= -f2-)
+  make_env; name=$(value AI_MODEL); url=$(value AI_BASE_URL)
   command -v ollama >/dev/null || fail "Ollama is not installed. See https://ollama.com/download"
   curl -fsS "$url/models" >/dev/null 2>&1 || fail "Ollama is not running. Open the Ollama app or run: ollama serve"
   ollama show "$name" >/dev/null 2>&1 || ollama pull "$name"
@@ -142,8 +170,10 @@ model() {
 case "${1:-}" in
   up) up ;;
   test) run_tests ;;
+  e2e) e2e ;;
   model) model ;;
   doctor) doctor ;;
   down) docker compose down ;;
-  *) echo "Usage: ./dev.sh up | test | model | doctor | down"; exit 1 ;;
+  reset) docker compose down --volumes; echo "All local data is deleted. Start again with ./dev.sh up" ;;
+  *) echo "Usage: ./dev.sh up | test | e2e | model | doctor | down | reset"; exit 1 ;;
 esac

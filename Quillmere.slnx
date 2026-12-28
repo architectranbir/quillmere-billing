@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AgentHost/AgentHost.csproj" />
+    <Project Path="src/BillingApi/BillingApi.csproj" />
+    <Project Path="src/MonitorScheduler/MonitorScheduler.csproj" />
+    <Project Path="src/Platform/Platform.csproj" />
+    <Project Path="src/RulesContract/RulesContract.csproj" />
+    <Project Path="src/RulesService/RulesService.csproj" />
+    <Project Path="src/Sap/Sap.csproj" />
+    <Project Path="src/SapGatewayWorker/SapGatewayWorker.csproj" />
+    <Project Path="src/SyncWorker/SyncWorker.csproj" />
+    <Project Path="src/WebBff/WebBff.csproj" />
+    <Project Path="src/WorkflowWorker/WorkflowWorker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UnitTests/UnitTests.csproj" />
+  </Folder>
+</Solution>

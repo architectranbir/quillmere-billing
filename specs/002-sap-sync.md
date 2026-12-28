@@ -1,6 +1,6 @@
 # 002 Keep data in step with SAP
 
-**Status:** draft
+**Status:** approved by the owner for this reference repository. The open questions need an answer before a real project
 
 **Goal:** Screens open fast from our own database, show how old the data is, and never decide on old data.
 

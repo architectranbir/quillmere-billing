@@ -22,6 +22,10 @@ Agents write most of the code. People decide what to build, approve the plan and
 | Short `AGENTS.md` that points to deeper files, plans kept in the repository, tight sandbox and approvals | OpenAI, Codex guidance |
 | Agent work arrives as a pull request with code scanning, secret scanning, dependency checks and human review | GitHub, Copilot coding agent |
 
+## This repository
+
+This is a reference repository with one owner. The owner has asked the agent to approve and merge its own pull requests here once all checks are green. A real project does not copy this exception: there a person reviews and merges, as step 6 says.
+
 ## Guidance and enforcement
 
 Text guides an agent. It does not stop one. A rule that must always hold is enforced by one of these:
