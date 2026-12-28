@@ -48,7 +48,16 @@ apply_all() { # apply_all <database>
   done
 }
 
-create_db() { sql master -Q "IF DB_ID('$1') IS NULL CREATE DATABASE [$1];"; }
+create_db() { # after a restart the server accepts sign-ins before its databases are open, so try until this one opens
+  local i out=""
+  for i in $(seq 1 20); do
+    sql "$1" -Q "SELECT 1" >/dev/null 2>&1 && return
+    out=$(sql master -Q "IF DB_ID('$1') IS NULL CREATE DATABASE [$1];" 2>&1) || true
+    sql "$1" -Q "SELECT 1" >/dev/null 2>&1 && return
+    sleep 3
+  done
+  fail "The database $1 does not open. $out"
+}
 
 login_ok() { sql master -Q "SELECT 1" >/dev/null 2>&1; }
 
