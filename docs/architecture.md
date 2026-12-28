@@ -32,7 +32,7 @@ The code and container images are the same on a laptop and in Azure. Only config
 | rules-service | None | Nothing |
 | workflow-worker | Reads bills, writes reminders | Workflow engine |
 | sync-worker | Writes the copy of SAP and the assignments. Cannot read bills | SAP, reading |
-| sap-gateway-worker | Takes and finishes postings, reads bills | SAP, reading and writing |
+| sap-gateway-worker | Takes and finishes postings and accruals, reads bills | SAP, reading and writing |
 | agent-host | Searches policies and writes its log. Reads bills only through billing-api, with the token of the person | AI model |
 | monitor-scheduler | Reads work queues, writes alerts | Nothing |
 

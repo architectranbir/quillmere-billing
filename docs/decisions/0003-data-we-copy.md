@@ -6,6 +6,8 @@
 
 **Why:** Less personal and sensitive data to protect, a smaller sync, and an easier privacy review.
 
+**Update:** One exception for cost. The margin needs the cost of the open work, so SAP gives us one sum for each project. The cost of a person, a grade or an entry is still never copied.
+
 **Changes from the first data diagram**
 
 - A work package is identified by project and ID. Its name is not part of the key, because names change.
