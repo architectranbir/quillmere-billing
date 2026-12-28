@@ -18,7 +18,7 @@ public sealed class ProjectSync(SapClient sap, Database database)
             return false;
         }
 
-        await database.CallAsync("sap.ApplyProject", new { Project = project }, stop);
+        await database.CallAsync("sap.SaveProject", new { Project = project }, stop);
         return true;
     }
 

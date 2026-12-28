@@ -10,7 +10,7 @@ const start = () => ({
   bills: [],
   assignments: {
     9100000001: ['ALDER-01', 'BIRCH-01', 'DOGWOOD-01'],
-    9100000002: ['CEDAR-01'],
+    9100000002: ['CEDAR-01', 'ELDER-01'],
     9100000003: [],
   },
   projects: {
@@ -28,15 +28,24 @@ const start = () => ({
     'DOGWOOD-01': project('DOGWOOD-01', 'Dogwood readiness check', '71000004', 'Dogwood Homes Ltd', 'PO-8820', 'Readiness check', null, [['9200000005', 30]], [
       time('E-4001', 'DOGWOOD-01.B1', '2026-12-10', '9200000005', 'Manager', 'Interviews', 12, 230),
     ]),
+    // One project that breaks many rules at once.
+    'ELDER-01': {
+      ...project('ELDER-01', 'Elder market study', '71000005', 'Elder Holding GmbH', 'PO-9001', 'Market study', null, [['9200000006', 40], ['9200000007', 10, false]], [
+        time('E-5001', 'ELDER-01.B1', '2026-12-11', '9200000006', 'Manager', 'Workshop', 10, 400),
+        time('E-5002', 'ELDER-01.B1', '2026-12-12', '9200000007', 'Associate', 'Research', 6, 120),
+        { ...time('E-5003', 'ELDER-01.B1', '2026-03-02', '9200000006', 'Manager', 'Early planning', 4, 230), timesPostponed: 3 },
+      ]),
+      billingCurrency: 'EUR', memberFirm: true, receivingCode: 'RC-4410',
+    },
   },
 });
 
 function project(projectId, projectName, customerId, customerName, purchaseOrder, element, blockReason, plan, openEntries) {
   return {
     projectId, projectName, customerId, customerName, purchaseOrder, stage: 'P003', category: 'C', currency: 'GBP', startDate: '2026-07-01', endDate: '2027-06-30',
-    profitCentre: 'PC-10', usesProjectBilling: true, changedOn: '2026-12-20T00:00:00Z',
+    profitCentre: 'PC-10', businessUnit: 'Advisory', billingEmail: 'accounts@example.test', billingCurrency: 'GBP', usesProjectBilling: true, changedOn: '2026-12-20T00:00:00Z',
     workPackages: [{ workPackageId: `${projectId}.1`, name: 'Delivery', startDate: '2026-07-01', endDate: '2027-06-30', blocked: false, changedOn: '2026-12-20T00:00:00Z' }],
-    plannedHours: plan.map(([partnerId, hours], i) => ({ workPackageId: `${projectId}.1`, demandId: `00${i + 1}0`, planVersion: '1', supplyId: `00${i + 1}0`, year: 2026, month: 12, partnerId, hours })),
+    plannedHours: plan.map(([partnerId, hours, chargeable = true], i) => ({ workPackageId: `${projectId}.1`, demandId: `00${i + 1}0`, planVersion: '1', supplyId: `00${i + 1}0`, year: 2026, month: 12, partnerId, hours, chargeable })),
     billingElements: [{ billingElementId: `${projectId}.B1`, description: element, nextBillingDate: '2026-12-31', blockReason }],
     rates: [{ grade: 'Manager', hourlyRate: 230 }, { grade: 'Associate', hourlyRate: 120 }],
     openEntries,

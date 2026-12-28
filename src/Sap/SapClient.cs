@@ -42,7 +42,7 @@ public sealed class SapClient(HttpClient http)
     public async Task<IReadOnlyList<SapAssignment>> AssignmentsAsync(string partnerId, CancellationToken stop) =>
         await http.GetFromJsonAsync<List<SapAssignment>>($"assignments?partner={Uri.EscapeDataString(partnerId)}", stop) ?? [];
 
-    /// <summary>One project with everything billing needs, as JSON for sap.ApplyProject. Null when SAP does not have it.</summary>
+    /// <summary>One project with everything billing needs, as JSON for sap.SaveProject. Null when SAP does not have it.</summary>
     public async Task<string?> ProjectAsync(string projectId, CancellationToken stop)
     {
         using var response = await http.GetAsync(new Uri($"projects/{Uri.EscapeDataString(projectId)}", UriKind.Relative), stop);

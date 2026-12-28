@@ -1,0 +1,40 @@
+name: evaluation
+# The gate for the assistant: a new model, prompt, policy or search must still answer the fixed questions.
+on:
+  pull_request:
+    paths: ["src/AgentHost/**", "knowledge/**", "tests/evaluation/**", "db/migrations/**", "compose*.yaml", ".env.example", ".github/workflows/evaluation.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: evaluation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  assistant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      COMPOSE_FILE: compose.yaml:compose.ollama.yaml
+      AI_QUESTIONS_PER_MINUTE: 1000
+      RERANK: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Get the models
+        run: |
+          cp .env.example .env.names && . ./.env.names && rm .env.names
+          docker run -d --name models -v quillmere_ollama:/root/.ollama ollama/ollama:latest
+          sleep 3
+          docker exec models ollama --version
+          docker exec models ollama pull "$AI_MODEL"
+          docker exec models ollama pull "$AI_EMBEDDING_MODEL"
+          docker rm -f models
+      - run: ./dev.sh up
+      - run: ./dev.sh evaluate
+      - name: Logs
+        if: failure()
+        run: docker compose logs --tail 80 agent-host billing-api sync-worker

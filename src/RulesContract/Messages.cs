@@ -1,8 +1,13 @@
 namespace Quillmere.RulesContract;
 
-public sealed record LineFacts(string EntryId, string Type, string? Grade, decimal Quantity, decimal? AppliedRate, decimal? AgreedRate, bool PersonIsPlanned, decimal OpenAmount, decimal WriteOff);
+public sealed record LineFacts(
+    string EntryId, string Type, string? Grade, decimal Quantity, decimal? AppliedRate, decimal? AgreedRate, decimal? RateCap, bool PersonIsPlanned, bool PersonIsChargeable, int AgeInDays, int TimesPostponed,
+    decimal OpenAmount, decimal WriteOff);
 
-public sealed record BillFacts(string? PurchaseOrder, IReadOnlyList<string> SapBlocks, decimal PlannedHours, decimal WriteOffLimit, IReadOnlyList<LineFacts> Lines);
+/// <summary>Everything the checks may look at. Limits come with the facts, so Finance can change them without a release.</summary>
+public sealed record BillFacts(
+    string ProjectId, string? PurchaseOrder, string? BillingEmail, string Currency, string? BillingCurrency, bool IsMemberFirm, string? EndClient, string? ReceivingCode, IReadOnlyList<string> SapBlocks,
+    decimal PlannedHours, decimal WriteOffLimit, int OldEntryDays, int OftenPostponed, IReadOnlyList<LineFacts> Lines);
 
 /// <summary>Block stops the bill. Confirm needs a person to agree. Advice is information only.</summary>
 public enum Severity
@@ -12,7 +17,8 @@ public enum Severity
     Advice,
 }
 
+/// <param name="Rule">The number of the rule, as in docs/billing-rules.md.</param>
 /// <param name="Key">Holds the facts behind the finding. When a fact changes, the key changes and an old confirmation no longer counts.</param>
-public sealed record Finding(string Key, Severity Severity, string Message, string? EntryId = null);
+public sealed record Finding(string Rule, string Key, Severity Severity, string Message, string? EntryId = null);
 
-public sealed record CheckResult(string RulesVersion, IReadOnlyList<Finding> Findings);
+public sealed record CheckResult(string ProjectId, string RulesVersion, IReadOnlyList<Finding> Findings);
