@@ -18,6 +18,25 @@ public sealed class AnswerTests
     }
 
     [Fact]
+    public void A_draft_always_ends_with_the_amount_from_the_data() =>
+        Assert.Equal("Our work on Fir covered the test migration. Total £10.50.", Answer.Draft("{}", "Fir", "£10.50", "Our work on Fir covered the test migration."));
+
+    [Theory]
+    [InlineData("Our work on Fir costs £99.")]
+    [InlineData("Our work on Fir took 120 hours.")]
+    [InlineData("Our work covered the test migration.")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void A_draft_with_an_amount_an_unknown_number_or_no_project_is_not_used(string? answer) => Assert.Null(Answer.Draft("{}", "Fir", "£10.50", answer));
+
+    [Fact]
+    public void The_model_does_not_see_postponed_work()
+    {
+        using var json = JsonDocument.Parse("""{ "projectName": "Fir", "lines": [{ "text": "Test", "bill": 5 }, { "text": "Go-live", "bill": 0 }] }""");
+        Assert.Equal("""{"project":"Fir","work":["Test"]}""", Quick.BilledWork(json.RootElement));
+    }
+
+    [Fact]
     public void A_source_that_the_model_forgot_is_named_when_it_is_clear()
     {
         Assert.Equal([1], Answer.SourcesOf(new("Entries older than 180 days are hard to collect.", []), Policy));

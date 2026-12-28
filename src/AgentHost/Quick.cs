@@ -59,12 +59,14 @@ public static partial class Quick
 
     public static string Total(JsonElement bill) => Money(bill.GetProperty("totalToBill").GetDecimal(), Text(bill, "currency"));
 
+    /// <summary>The project and the kinds of work that are billed now. Postponed and written-off work is left out.</summary>
+    public static string BilledWork(JsonElement bill) => JsonSerializer.Serialize(new { project = Text(bill, "projectName"), work = Billed(bill) });
+
     /// <summary>A correct text for the customer without a model.</summary>
-    public static string BillText(JsonElement bill)
-    {
-        var work = bill.GetProperty("lines").EnumerateArray().Where(l => l.GetProperty("bill").GetDecimal() > 0).Select(l => Text(l, "text").ToLowerInvariant()).Where(t => t.Length > 0).Distinct().Take(6);
-        return $"Our work on {Text(bill, "projectName")}: {string.Join(", ", work)}. Total {Total(bill)}.";
-    }
+    public static string BillText(JsonElement bill) => $"Our work on {Text(bill, "projectName")}: {string.Join(", ", Billed(bill).Select(t => t.ToLowerInvariant()))}. Total {Total(bill)}.";
+
+    private static string[] Billed(JsonElement bill) =>
+        [.. bill.GetProperty("lines").EnumerateArray().Where(l => l.GetProperty("bill").GetDecimal() > 0).Select(l => Text(l, "text")).Where(t => t.Length > 0).Distinct().Take(8)];
 
     private static string WhichFirst(List<JsonElement> projects)
     {
