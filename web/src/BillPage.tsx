@@ -135,7 +135,7 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
   const writeOff = total('writeOff');
   // The server decides. This only tells the person beforehand what will happen.
   const why = view.approval.everyBill ? 'Every bill needs an approval.' : writeOff > view.writeOffLimit ? `The write-off is above the limit of ${show(view.writeOffLimit)}.`
-    : writeOff * 100 > view.approval.writeOffPercent * openAmount ? `The write-off is more than ${view.approval.writeOffPercent}% of the open amount.` : undefined;
+    : view.approval.writeOffPercent > 0 && writeOff * 100 > view.approval.writeOffPercent * openAmount ? `The write-off is more than ${view.approval.writeOffPercent}% of the open amount.` : undefined;
   const over = Math.max(0, writeOff - view.writeOffLimit);
   const reasons = lines.filter((l) => l.writeOff > 0);
 

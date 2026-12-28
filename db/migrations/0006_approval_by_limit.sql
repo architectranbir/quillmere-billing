@@ -15,7 +15,7 @@ BEGIN
   RETURN CASE
     WHEN ref.CurrentSetting(N'ApproveEveryBill') = 1 THEN N'Every bill needs an approval'
     WHEN @WriteOff > @Limit THEN CONCAT(N'The write-off is above the limit of ', FORMAT(@Limit, N'#,0.##', N'en-GB'))
-    WHEN @WriteOff * 100 > @Percent * @Open THEN CONCAT(N'The write-off is more than ', FORMAT(@Percent, N'0.##', N'en-GB'), N'% of the open amount')
+    WHEN @Percent > 0 AND @WriteOff * 100 > @Percent * @Open THEN CONCAT(N'The write-off is more than ', FORMAT(@Percent, N'0.##', N'en-GB'), N'% of the open amount')
   END;
 END;
 GO

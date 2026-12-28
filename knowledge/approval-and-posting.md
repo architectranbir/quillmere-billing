@@ -5,7 +5,7 @@ owner: Finance
 ## Who can approve
 Most bills need no separate approval. The manager who prepared the bill submits it, and it goes to SAP.
 
-Finance has to approve a bill when its write-offs are above a limit. The person who prepared a bill can never approve it. The approver in Finance sees the amounts, the write-offs with their reasons, and all findings.
+The Finance partner has to approve a bill when its write-offs are above a limit. The person who prepared a bill can never approve it. The approver in Finance sees the amounts, the write-offs with their reasons, and all findings.
 
 ## Return or reject
 Return a bill when something should be changed. The manager can correct it and submit it again. Reject a bill when it should not be sent at all. Both need a comment.

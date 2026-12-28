@@ -152,7 +152,7 @@ public static partial class BillRules
         {
             yield return new("T01", $"T01:{Number(writeOff)}", Severity.Advice, $"The write-off is {Number(writeOff)}, above the limit of {Number(b.WriteOffLimit)}. Finance has to approve this bill.");
         }
-        else if (writeOff * 100 > b.ApprovalPercent * b.Lines.Sum(l => l.OpenAmount))
+        else if (b.ApprovalPercent > 0 && writeOff * 100 > b.ApprovalPercent * b.Lines.Sum(l => l.OpenAmount))
         {
             yield return new("T03", $"T03:{Number(writeOff)}", Severity.Advice, $"The write-off is {Number(writeOff)}, more than {Number(b.ApprovalPercent)}% of the open amount. Finance has to approve this bill.");
         }

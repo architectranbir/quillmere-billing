@@ -29,7 +29,7 @@ The rules are code in `src/RulesService/BillRules.cs`. The limits are rows in th
 | L06 | Entry was postponed several times | Advice | `OftenPostponed` |
 | L07 | Kind of expense is not in the plan | Advice | |
 | T01 | Write-offs above the limit of the business unit | Finance has to approve | `ref.WriteOffLimit` |
-| T03 | Write-offs above a share of the open amount | Finance has to approve | `WriteOffApprovalPercent` |
+| T03 | Write-offs above a share of the open amount. Off, because the business has not asked for it | Finance has to approve | `WriteOffApprovalPercent` |
 | T02 | More hours than planned in a work package | Advice | |
 
 An amount equal to a limit is inside it.
@@ -51,7 +51,7 @@ The manager prepares the bill and submits it. Inside the limits it goes to SAP a
 ## Decisions the business still has to make
 
 - When a bill needs an approval, by whom, and whether that happens here, in SAP or in a workflow tool
-- Whether the percentage also counts for small bills. Today a write-off of 60 on a bill of 500 needs Finance
+- Whether a percentage of the open amount should count too. It is off
 - Which change after approval is small enough to need no new approval. Today every change needs one
 - Whether somebody has to approve an accrual. Today the manager of the project may ask for it alone
 - Every limit and tax code. The values here are examples

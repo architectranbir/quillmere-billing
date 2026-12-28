@@ -19,6 +19,7 @@ SELECT @R = CONCAT(@Needs, N' ', Status, N' ', (SELECT COUNT(*) FROM ops.Posting
 EXEC test.Same N'010 It waits for Finance and nothing is posted', N'1 Submitted 0', @R;
 
 INSERT ref.WriteOffLimit (BusinessUnit, ValidFrom, Amount) VALUES (N'Limit test', '2026-01-02', 100000);
+INSERT ref.Setting (Code, ValidFrom, Value, Owner) VALUES (N'WriteOffApprovalPercent', '2026-01-02', 10, N'Test');
 EXEC bill.SaveVersion @Bill, @V, 2, N'[{"entryId":"E-9101","bill":4500,"postpone":0,"writeOff":500,"reason":"Agreed"}]', @V OUTPUT;
 SET @R = ISNULL(bill.ApprovalReason(@Bill, @V), N'none');
 EXEC test.Same N'010 Exactly 10 percent needs no approval', N'none', @R;
@@ -26,6 +27,9 @@ EXEC bill.SaveVersion @Bill, @V, 2, N'[{"entryId":"E-9101","bill":4499.99,"postp
 SET @R = bill.ApprovalReason(@Bill, @V);
 EXEC test.Same N'010 More than 10 percent needs one', N'The write-off is more than 10% of the open amount', @R;
 
+INSERT ref.Setting (Code, ValidFrom, Value, Owner) VALUES (N'WriteOffApprovalPercent', '2026-01-03', 0, N'Test');
+SET @R = ISNULL(bill.ApprovalReason(@Bill, @V), N'none');
+EXEC test.Same N'010 Without a percentage only the amount counts', N'none', @R;
 EXEC bill.SaveVersion @Bill, @V, 2, N'[{"entryId":"E-9101","bill":5000,"postpone":0,"writeOff":0}]', @V OUTPUT;
 EXEC bill.Submit @Bill, @V, 2, @Now, @Needs OUTPUT;
 SELECT @R = CONCAT(@Needs, N' ', Status, N' ', (SELECT COUNT(*) FROM ops.Posting WHERE BillId = @Bill AND VersionNo = @V)) FROM bill.Bill WHERE BillId = @Bill;

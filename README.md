@@ -13,7 +13,7 @@ You need Docker with 6 GB of memory (Colima or Docker Desktop with Compose and B
 
 Open http://localhost:5080 and try this:
 
-1. Sign in as **Maya**. Open *Alder annual review*. Write off 1,000 of the document review with a reason, confirm the open point and submit. This is more than 10 percent, so Finance has to approve.
+1. Sign in as **Maya**. Open *Alder annual review*. Write off 12,000 of the document review with a reason, confirm the open point and submit. The limit of this business unit is 10,000, so Finance has to approve.
 2. Sign in as **Grace** and approve the bill. A few seconds later it has an SAP number.
 3. Sign in as **Omar**. Open *Elder market study*, a project with many problems. Ask *Ask Quillmere* how to fix them.
 4. Still as **Omar**, open *Fir data migration*, a fixed price. Postpone the milestone that is not due, add an accrual, let the assistant draft the text for the customer, and submit. Without a write-off it goes to SAP at once.
