@@ -98,8 +98,8 @@ export function BillPage({ id, go }: { id: number; go: (to: string) => void }) {
         </p>
       </div>
       {problem && <Problem>{problem}</Problem>}
-      {note && <MessageBar intent="success" role="status"><MessageBarBody>{note}</MessageBarBody></MessageBar>}
-      {bill.sapDocument && <MessageBar intent="success"><MessageBarBody>SAP document {bill.sapDocument}</MessageBarBody></MessageBar>}
+      {note && <MessageBar intent="success" layout="multiline" role="status"><MessageBarBody>{note}</MessageBarBody></MessageBar>}
+      {bill.sapDocument && <MessageBar intent="success" layout="multiline"><MessageBarBody>SAP document {bill.sapDocument}</MessageBarBody></MessageBar>}
       {status === 'Returned' && bill.decisionComment && <MessageBar intent="warning" layout="multiline"><MessageBarBody>Returned: {bill.decisionComment}</MessageBarBody></MessageBar>}
       {status === 'Refused' && <Problem>SAP refused the bill: {bill.postingMessage}</Problem>}
       {bill.postingStatus === 'Person' && <Problem>SAP did not give a clear answer. Someone in the billing team needs to check this bill. It is not sent again by itself.</Problem>}

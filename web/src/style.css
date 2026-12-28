@@ -1,6 +1,8 @@
 html { color-scheme: light dark; }
 body { margin: 0; }
 .fui-FluentProvider { min-height: 100vh; }
+main, .stack, .list > li { min-width: 0; }
+main, .stack { grid-template-columns: minmax(0, 1fr); }
 main { max-width: 1040px; margin: 0 auto; padding: 24px 20px 64px; display: grid; gap: 20px; }
 header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 20px; border-bottom: 1px solid var(--colorNeutralStroke2); }
 header.top .space { flex: 1; }
