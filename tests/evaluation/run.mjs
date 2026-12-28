@@ -7,6 +7,8 @@ const limits = { search: 0.85, answers: 0.85 };
 const set = JSON.parse(readFileSync(new URL('./questions.json', import.meta.url)));
 const people = { maya: 'maya@example.test', omar: 'omar@example.test' };
 const cookies = {};
+const began = Date.now();
+const step = (text) => console.log(`${String(Math.round((Date.now() - began) / 1000)).padStart(5)} s  ${text}`);
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function call(as, method, path, body) {
@@ -24,6 +26,7 @@ const search = async (question, rerank) => (await call('maya', 'GET', `/assistan
 
 // The policies are indexed in the background after a start.
 for (let i = 0; i < 60 && (await search('purchase order', false)).length < 3; i++) await pause(5000);
+step('The policies can be searched');
 
 const summary = [];
 const rate = (name, results, limit) => {
@@ -42,6 +45,7 @@ for (const [question, document] of set.search) {
     found.reranked.push((await search(question, true))[0]?.document === document);
   }
 }
+step('Search is measured');
 rate('Right policy among the first three', found.three, limits.search);
 rate('Right policy first', found.first);
 if (process.env.RERANK === '1') {
@@ -63,7 +67,7 @@ for (const q of set.answers) {
   const text = body?.answer ?? '';
   const good = status === 200 && (!q.kind || body.kind === q.kind) && (!q.must || new RegExp(q.must).test(text)) && (!q.never || !new RegExp(q.never).test(text));
   answers.push(good);
-  console.log(`  ${good ? 'ok  ' : 'MISS'} [${body?.kind ?? status}] ${q.ask}\n        ${text.replace(/\s+/g, ' ')}${body?.sources?.length ? ` (${body.sources.map((s) => `${s.number}: ${s.section}`).join('; ')})` : ''}`);
+  step(`${good ? 'ok  ' : 'MISS'} [${body?.kind ?? status}] ${q.ask}\n        ${text.replace(/\s+/g, ' ')}${body?.sources?.length ? ` (${body.sources.map((s) => `${s.number}: ${s.section}`).join('; ')})` : ''}`);
 }
 rate('Answers as expected', answers, limits.answers);
 console.table(summary);

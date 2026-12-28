@@ -37,6 +37,7 @@ jobs:
           docker rm -f models
       - run: ./dev.sh up
       - run: ./dev.sh evaluate
+        timeout-minutes: 30
       - name: Logs
-        if: failure()
-        run: docker compose logs --tail 80 agent-host billing-api sync-worker
+        if: always()
+        run: docker compose logs --tail 60 ollama; docker compose logs agent-host | grep -E 'Order|Warning|Error' | cut -c1-700 | tail -30
