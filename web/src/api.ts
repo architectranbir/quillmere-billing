@@ -1,4 +1,4 @@
-export type Me = { userId: number; displayName: string; isApprover: boolean };
+export type Me = { userId: number; displayName: string; isApprover: boolean; isSupport: boolean };
 export type TestUser = { signInName: string; displayName: string; description: string };
 export type Finding = { rule: string; key: string; severity: 'Block' | 'Confirm' | 'Advice'; message: string; entryId: string | null };
 export type Project = {
@@ -7,14 +7,20 @@ export type Project = {
 };
 export type Line = {
   entryId: string; type: string; postingDate: string; grade: string | null; text: string | null; quantity: number; appliedRate: number | null; agreedRate: number | null;
-  openAmount: number; bill: number; postpone: number; writeOff: number; reason: string | null;
+  openAmount: number; bill: number; postpone: number; writeOff: number; reason: string | null; workPackage: string | null; dueOn: string | null;
 };
+export type Money = {
+  taxDescription: string | null; taxPercentage: number | null; exchangeRate: number | null; exchangeDate: string | null; exchangeSource: string | null;
+  isFixedPrice: boolean; contractValue: number | null; billedToDate: number | null; openCost: number | null; plannedMargin: number | null;
+};
+export type Pending = { itemId: string; type: string; text: string; amount: number; expectedOn: string | null; accrualStatus: string | null; sapDocument: string | null; message: string | null };
+export type Alert = { code: string; reference: string; openedAt: string; status: string | null; attempts: number | null; message: string | null };
 export type Bill = {
   billId: number; projectId: string; projectName: string; customerName: string | null; currency: string; purchaseOrder: string | null; status: string; version: number; preparedBy: string; dataAsOf: string;
   sapDocument: string | null; contentHash: string | null; decisionComment: string | null; postingStatus: string | null; postingMessage: string | null; billingCurrency: string | null; businessUnit: string | null; requestedAt: string | null;
 };
 export type BillView = {
-  bill: Bill; lines: Line[]; findings: Finding[]; history: { at: string; who: string; action: string; detail: string | null }[]; writeOffLimit: number; needsSave: boolean; canEdit: boolean; canDecide: boolean;
+  bill: Bill; lines: Line[]; findings: Finding[]; history: { at: string; who: string; action: string; detail: string | null }[]; writeOffLimit: number; money: Money; text: { text: string; draftedByAi: boolean } | null; pending: Pending[]; needsSave: boolean; canEdit: boolean; canDecide: boolean;
 };
 export type Approval = {
   billId: number; projectId: string; projectName: string; customerName: string | null; currency: string; billAmount: number; postponeAmount: number; writeOffAmount: number; writeOffLimit: number; requestedBy: string; requestedAt: string;

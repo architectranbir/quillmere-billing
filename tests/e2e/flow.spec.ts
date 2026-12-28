@@ -10,7 +10,7 @@ const signIn = async (page: Page, name: string) => {
   await page.context().clearCookies();
   await page.goto('/');
   await page.getByRole('button', { name: `Sign in as ${name}` }).click();
-  await expect(page.getByRole('heading', { name: name === 'Grace Okafor' ? 'Approvals' : 'Billing queue' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: name === 'Grace Okafor' ? 'Approvals' : name === 'Nia Boateng' ? 'Stuck work' : 'Billing queue' })).toBeVisible();
 };
 const openBill = async (page: Page, project: string | RegExp) => {
   await page.getByRole('button', { name: typeof project === 'string' ? `Open bill for ${project}` : project }).click();
@@ -176,6 +176,53 @@ test('002 003 one project can break many rules, and each finding says what to do
     await expect(page.getByText(text)).toBeVisible();
   }
   await expect(page.getByRole('button', { name: 'Submit for approval' })).toBeDisabled();
+});
+
+test('007 008 a fixed price: accrual, milestone, text, and approval with a comment', async ({ page }) => {
+  await signIn(page, 'Omar Reyes');
+  const id = await openBill(page, /^Open bill for fir/i);
+  await expect(page.getByText('This milestone is not due yet. Postpone it.')).toBeVisible();
+
+  // What was typed before the accrual must survive it.
+  const later = page.getByTestId('M-6002');
+  await later.getByLabel('Bill', { exact: true }).fill('0');
+  await later.getByLabel('Postpone', { exact: true }).fill('45000');
+  await page.getByRole('button', { name: 'Add accrual for Invoice for the test environment' }).click();
+  await expect(page.getByTestId(/^A-/)).toContainText('Invoice for the test environment', { timeout: 60_000 });
+  await expect(later.getByLabel('Postpone', { exact: true })).toHaveValue('45000');
+  expect(await (await page.request.get(`${sap}/accruals?reference=QA-1`)).json()).toHaveLength(1);
+
+  // An amount in the text that is not the amount of the bill stops it.
+  const text = page.getByRole('textbox', { name: 'Text for the customer' });
+  await text.fill('Test migration. Total £99,000.00.');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('The text for the customer says 99,000, but the bill is 32,100.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Submit for approval' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Write a draft' }).click();
+  await expect(text).toHaveValue(/£32,100\.00/, { timeout: 100_000 });
+  await expect(page.getByTestId('total-with-tax')).toHaveText('£38,520.00');
+  await accessible(page);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByLabel(/are not booked yet/).check();
+  await page.getByRole('button', { name: 'Submit for approval' }).click();
+  await expect(page.getByTestId('status')).toHaveText('Waiting for approval');
+
+  await signIn(page, 'Grace Okafor');
+  await page.getByRole('button', { name: 'Review Fir data migration' }).click();
+  await page.getByRole('button', { name: 'Approve £32,100.00' }).click();
+  await page.getByLabel('Comment for Omar Reyes').fill('Good text.');
+  await accessible(page);
+  await page.getByRole('button', { name: 'Approve and send to SAP' }).click();
+  await expect(page.getByTestId('status')).toHaveText('Posted to SAP', { timeout: 60_000 });
+});
+
+test('009 support sees stuck work, and nobody else does', async ({ page }) => {
+  await signIn(page, 'Nia Boateng');
+  await accessible(page);
+  expect((await page.request.get('/api/approvals')).status()).toBe(403);
+  await signIn(page, 'Maya Lindqvist');
+  expect((await page.request.get('/api/support/alerts')).status()).toBe(403);
+  expect((await page.request.post('/api/support/try-again', { headers: header, data: { reference: 'QB-1-1' } })).status()).toBe(403);
 });
 
 test('006 the assistant answers from data, refuses to act, and may be away without harm', async ({ page }) => {

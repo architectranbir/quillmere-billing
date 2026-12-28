@@ -32,4 +32,13 @@ SELECT @N = AccrualId FROM @T;
 EXEC ops.FinishAccrual @N, N'a', N'Unknown', NULL, N'No answer';
 SELECT @R = CONCAT(Status, N' ', MustLookUp) FROM ops.Accrual WHERE AccrualId = @N;
 EXEC test.Same N'008 A lost answer leads to a lookup', N'Waiting 1', @R;
+
+DECLARE @Ref nvarchar(40) = (SELECT OurReference FROM ops.Accrual WHERE AccrualId = @N);
+SET @Sql = CONCAT(N'EXEC ops.TryAgain N''', @Ref, N''', 1;');
+EXEC test.Fails N'009 Only support can start stuck work again', 51003, @Sql;
+UPDATE ops.Accrual SET Status = N'Person', MustLookUp = 0, Attempts = 10 WHERE AccrualId = @N;
+DECLARE @Support int = (SELECT UserId FROM sec.AppUser WHERE IsSupport = 1);
+EXEC ops.TryAgain @Ref, @Support;
+SELECT @R = CONCAT(Status, N' ', MustLookUp, N' ', Attempts) FROM ops.Accrual WHERE AccrualId = @N;
+EXEC test.Same N'009 Stuck work starts again with a lookup', N'Waiting 1 0', @R;
 GO

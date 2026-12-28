@@ -93,8 +93,37 @@ api.MapGet("/projects/facts", async (Queue queue, CancellationToken stop) => new
         .Select(p => new { p.ProjectId, p.ProjectName, Customer = p.CustomerName, p.Currency, p.OpenAmount, p.BillingDue, p.BillStatus, p.DataAsOf, Findings = p.Findings.Select(f => new { f.Rule, f.Severity, f.Message, f.EntryId }) }),
 });
 
+// For support: what is stuck, by reference only.
+api.MapGet("/support/alerts", async (Access access, Database database, CancellationToken stop) =>
+{
+    await SupportAsync(access, stop);
+    return await database.QueryAsync<AlertRow>(
+        """
+        SELECT a.Code, a.ObjectId AS Reference, a.OpenedAt, w.Status, w.Attempts, w.Message FROM ops.Alert a
+        LEFT JOIN (SELECT OurReference, Status, Attempts, Message FROM ops.Posting UNION ALL SELECT OurReference, Status, Attempts, Message FROM ops.Accrual) w ON w.OurReference = a.ObjectId
+        WHERE a.ClosedAt IS NULL ORDER BY a.OpenedAt
+        """,
+        null, stop);
+});
+api.MapPost("/support/try-again", async (TryAgain request, Access access, Database database, CancellationToken stop) =>
+{
+    var me = await SupportAsync(access, stop);
+    await database.CallAsync("ops.TryAgain", new { request.Reference, me.UserId }, stop);
+    return Results.Accepted();
+});
+
 api.MapGet("/approvals", (Queue queue, CancellationToken stop) => queue.ApprovalsAsync(stop));
 
 app.Run();
 
+static async Task<Person> SupportAsync(Access access, CancellationToken stop)
+{
+    var me = await access.PersonAsync(stop);
+    return me.IsSupport ? me : throw StopException.NotAvailable();
+}
+
 internal sealed record AccrueItem(string ItemId);
+
+internal sealed record TryAgain(string Reference);
+
+internal sealed record AlertRow(string Code, string Reference, DateTime OpenedAt, string? Status, int? Attempts, string? Message);

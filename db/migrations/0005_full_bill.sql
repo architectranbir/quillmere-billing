@@ -11,6 +11,9 @@ ALTER TABLE sap.OpenEntry ADD WorkPackageId nvarchar(50) NULL, DueOn date NULL, 
 ALTER TABLE sap.OpenEntry DROP CONSTRAINT CK_OpenEntry_Type;
 ALTER TABLE sap.OpenEntry ADD CONSTRAINT CK_OpenEntry_Type CHECK (EntryType IN (N'Time', N'Expense', N'Milestone'));
 
+-- Looks after stuck work. Sees references and messages, never amounts or customers.
+ALTER TABLE sec.AppUser ADD IsSupport bit NOT NULL CONSTRAINT DF_AppUser_Support DEFAULT 0;
+
 CREATE TABLE sap.PlannedExpense (
   ProjectId nvarchar(40) NOT NULL CONSTRAINT FK_PlannedExpense_Project REFERENCES sap.Project (ProjectId),
   ExpenseType nvarchar(40) NOT NULL,
@@ -197,6 +200,26 @@ BEGIN
 END;
 GO
 
+-- Gives stuck work back to the worker. The worker looks in SAP for our reference first, so nothing is posted twice.
+CREATE PROCEDURE ops.TryAgain @Reference nvarchar(40), @UserId int AS
+BEGIN
+  SET NOCOUNT ON;
+  SET XACT_ABORT ON;
+  IF NOT EXISTS (SELECT 1 FROM sec.AppUser WHERE UserId = @UserId AND IsSupport = 1 AND IsActive = 1) THROW 51003, 'Not available.', 1;
+  DECLARE @Rows int;
+  BEGIN TRANSACTION;
+  UPDATE ops.Posting SET Status = N'Waiting', MustLookUp = 1, Attempts = 0, NextTryAt = SYSUTCDATETIME() WHERE OurReference = @Reference AND Status = N'Person';
+  SET @Rows = @@ROWCOUNT;
+  UPDATE ops.Accrual SET Status = N'Waiting', MustLookUp = 1, Attempts = 0, NextTryAt = SYSUTCDATETIME() WHERE OurReference = @Reference AND Status = N'Person';
+  SET @Rows += @@ROWCOUNT;
+  IF @Rows = 0 THROW 51024, 'This is already under way or finished.', 1;
+  INSERT ops.AuditLog (UserId, Action, ObjectType, ObjectId) VALUES (@UserId, N'TryAgain', N'Reference', @Reference);
+  COMMIT;
+END;
+GO
+
+GRANT EXECUTE ON ops.TryAgain TO svc_billing_api;
+GRANT SELECT ON ops.Alert TO svc_billing_api;
 GRANT EXECUTE ON ops.RequestAccrual TO svc_billing_api;
 GRANT SELECT ON ops.Accrual TO svc_billing_api;
 GRANT EXECUTE ON ops.TakeAccrual TO svc_sap_gateway;

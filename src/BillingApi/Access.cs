@@ -4,7 +4,7 @@ using Quillmere.Platform;
 
 namespace Quillmere.BillingApi;
 
-public sealed record Person(int UserId, string DisplayName, bool IsApprover);
+public sealed record Person(int UserId, string DisplayName, bool IsApprover, bool IsSupport);
 
 /// <summary>Stops a request with a clear status. The text is shown to the person.</summary>
 public sealed class StopException(int status, string message) : Exception(message)
@@ -22,7 +22,7 @@ public sealed class Access(Database database, SyncClient sync, IHttpContextAcces
     public async Task<Person> PersonAsync(CancellationToken stop)
     {
         var name = http.HttpContext?.User.Identity?.Name;
-        return person ??= await database.SingleAsync<Person>("SELECT UserId, DisplayName, IsApprover FROM sec.AppUser WHERE SignInName = @name AND IsActive = 1", new { name }, stop)
+        return person ??= await database.SingleAsync<Person>("SELECT UserId, DisplayName, IsApprover, IsSupport FROM sec.AppUser WHERE SignInName = @name AND IsActive = 1", new { name }, stop)
             ?? throw StopException.NotAvailable();
     }
 
@@ -112,7 +112,7 @@ public static class Errors
             return Results.Problem(e.Number == 51003 ? "This is not available to you." : e.Message, statusCode: e.Number switch
             {
                 51003 => StatusCodes.Status403Forbidden,
-                51008 or 51009 or 51016 or 51017 or 51021 => StatusCodes.Status409Conflict,
+                51024 or 51008 or 51009 or 51016 or 51017 or 51021 => StatusCodes.Status409Conflict,
                 _ => StatusCodes.Status422UnprocessableEntity,
             });
         }

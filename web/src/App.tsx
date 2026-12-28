@@ -5,6 +5,7 @@ import { Approvals } from './Approvals';
 import { Assistant, type Context } from './Assistant';
 import { BillPage } from './BillPage';
 import { Queue } from './Queue';
+import { Support } from './Support';
 import { initials, Loading, Logo, Message } from './ui';
 
 function useAddress(): [string, (to: string) => void] {
@@ -41,16 +42,16 @@ export function App() {
       <header className="top">
         <div className="brand"><Logo /><span className="line" /><strong>QUILLMERE</strong><span className="where">{approvals ? 'Approvals' : 'Billing workbench'}</span></div>
         <nav aria-label="Main">
-          {me.isApprover
+          {me.isSupport ? <button className="link" aria-current="page" onClick={() => go('/')}>Stuck work</button> : me.isApprover
             ? <button className="link" aria-current={approvals ? 'page' : undefined} onClick={() => go('/approvals')}>Approvals</button>
             : <button className="link" aria-current={address === '/' ? 'page' : undefined} onClick={() => go('/')}>Billing queue</button>}
         </nav>
         <button className="ask" aria-expanded={asking} onClick={() => (asking ? setAsking(false) : ask())}><span><Sparkles size={15} aria-hidden="true" /></span>Ask Quillmere</button>
-        <div className="who"><strong>{me.displayName}</strong><span>{me.isApprover ? 'Finance approver' : 'Engagement manager'}</span></div>
+        <div className="who"><strong>{me.displayName}</strong><span>{me.isApprover ? 'Finance approver' : me.isSupport ? 'Support' : 'Engagement manager'}</span></div>
         <span className="avatar" aria-hidden="true">{initials(me.displayName)}</span>
         <button className="link" onClick={signOut}>Sign out</button>
       </header>
-      {bill ? <BillPage key={bill} id={Number(bill)} go={go} ask={ask} setContext={setContext} home={me.isApprover ? ['/approvals', 'Approvals'] : ['/', 'Billing queue']} />
+      {me.isSupport ? <Support setContext={setContext} /> : bill ? <BillPage key={bill} id={Number(bill)} go={go} ask={ask} setContext={setContext} home={me.isApprover ? ['/approvals', 'Approvals'] : ['/', 'Billing queue']} />
         : approvals ? <Approvals go={go} setContext={setContext} /> : <Queue go={go} setContext={setContext} />}
       {/* A talk belongs to one bill. On another bill it starts again. */}
       {asking && <Assistant key={context.billId ?? 'lists'} context={context} first={first?.billId === context.billId ? first?.question : undefined} close={() => setAsking(false)} />}
