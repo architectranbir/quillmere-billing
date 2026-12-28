@@ -12,8 +12,8 @@ const signIn = async (page: Page, name: string) => {
   await page.getByRole('button', { name: `Sign in as ${name}` }).click();
   await expect(page.getByRole('heading', { name: 'My projects' })).toBeVisible();
 };
-const openBill = async (page: Page, project: string) => {
-  await page.getByRole('button', { name: `Open bill for ${project}` }).click();
+const openBill = async (page: Page, project: string | RegExp) => {
+  await page.getByRole('button', { name: typeof project === 'string' ? `Open bill for ${project}` : project }).click();
   await expect(page.getByRole('heading', { name: 'Entries' })).toBeVisible({ timeout: 60_000 });
   return Number(page.url().split('/').pop());
 };
@@ -53,7 +53,7 @@ test('security: no session, no header and no rights are all refused', async ({ p
 
 test('002 a new project without data is loaded when it is opened', async ({ page }) => {
   await signIn(page, 'Maya Lindqvist');
-  await openBill(page, 'Dogwood readiness check').catch(async () => openBill(page, 'DOGWOOD-01'));
+  await openBill(page, /^Open bill for dogwood/i);
   await expect(page.getByRole('heading', { name: 'Dogwood readiness check' })).toBeVisible();
 });
 
