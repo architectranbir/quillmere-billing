@@ -75,7 +75,11 @@ export function BillPage({ id, go }: { id: number; go: (to: string) => void }) {
     return version;
   };
   const submit = () => run(async () => {
-    const version = changed || bill.version === 0 || status !== 'Draft' ? await save() : bill.version;
+    let version = bill.version;
+    if (changed || version === 0 || status !== 'Draft') {
+      version = await save();
+      await load(); // so the screen is right even when the next step fails
+    }
     await post(`/api/bills/${id}/submit`, { version, confirmed });
     return 'Submitted. The approver can see it now.';
   });
