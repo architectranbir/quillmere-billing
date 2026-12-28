@@ -133,6 +133,9 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
   const set = (entryId: string, part: Partial<Choice>) => setChoices((all) => ({ ...all, [entryId]: { ...all[entryId]!, ...part } }));
 
   const writeOff = total('writeOff');
+  // Naming the reasons gives a small model a clear question. The server takes 500 characters.
+  const words = [...new Set(reasons.map((l) => `"${l.reason}"`))].join(', ').slice(0, 400);
+  const compare = reasons.length === 1 ? `Is ${words} a good enough reason for a write-off?` : `Are these good enough reasons for a write-off: ${words}?`;
   // The server decides. This only tells the person beforehand what will happen.
   const why = view.approval.everyBill ? 'Every bill needs an approval.' : writeOff > view.writeOffLimit ? `The write-off is above the limit of ${show(view.writeOffLimit)}.`
     : view.approval.writeOffPercent > 0 && writeOff * 100 > view.approval.writeOffPercent * openAmount ? `The write-off is more than ${view.approval.writeOffPercent}% of the open amount.` : undefined;
@@ -194,7 +197,7 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
 
         {canDecide && reasons.length > 0 && (
           <section className="card part" aria-labelledby="reasons">
-            <div className="between"><h2 id="reasons">Reasons from {bill.preparedBy.split(' ')[0]}</h2><button className="ai" onClick={() => ask('Are the write-off reasons on this bill good enough according to the policy?')}><Sparkles size={14} aria-hidden="true" />Compare with the policy</button></div>
+            <div className="between"><h2 id="reasons">Reasons from {bill.preparedBy.split(' ')[0]}</h2><button className="ai" onClick={() => ask(compare)}><Sparkles size={14} aria-hidden="true" />Compare with the policy</button></div>
             {reasons.map((l) => <p key={l.entryId}><b>{show(l.writeOff)}</b> on {l.text}: {l.reason}</p>)}
           </section>
         )}
