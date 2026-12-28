@@ -53,6 +53,13 @@ resource "azurerm_user_assigned_identity" "service" {
   tags                = local.tags
 }
 
+resource "azurerm_role_assignment" "telemetry" {
+  for_each             = local.services
+  scope                = azurerm_application_insights.main.id
+  role_definition_name = "Monitoring Metrics Publisher"
+  principal_id         = azurerm_user_assigned_identity.service[each.key].principal_id
+}
+
 resource "azurerm_container_registry" "main" {
   name                          = "cr${local.short}"
   resource_group_name           = azurerm_resource_group.main.name
@@ -88,7 +95,41 @@ resource "azurerm_key_vault" "main" {
   tags = local.tags
 }
 
-# web-bff protects its session cookie with a key from the vault.
+# All copies of web-bff read each other's session cookies: one key ring in storage, protected by a key in the vault.
+resource "azapi_resource" "cookie_key" {
+  type      = "Microsoft.KeyVault/vaults/keys@2023-07-01"
+  name      = "session-cookie"
+  parent_id = azurerm_key_vault.main.id
+  body      = { properties = { kty = "RSA", keySize = 3072, keyOps = ["wrapKey", "unwrapKey"] } }
+}
+
+resource "azurerm_storage_account" "keys" {
+  name                            = "st${local.short}keys"
+  resource_group_name             = azurerm_resource_group.main.name
+  location                        = var.location
+  account_tier                    = "Standard"
+  account_replication_type        = "ZRS"
+  min_tls_version                 = "TLS1_2"
+  shared_access_key_enabled       = false
+  allow_nested_items_to_be_public = false
+  public_network_access_enabled   = false
+  network_rules {
+    default_action = "Deny"
+  }
+  tags = local.tags
+}
+
+resource "azurerm_storage_container" "keys" {
+  name               = "web-bff"
+  storage_account_id = azurerm_storage_account.keys.id
+}
+
+resource "azurerm_role_assignment" "key_ring" {
+  scope                = azurerm_storage_container.keys.id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = azurerm_user_assigned_identity.service["web-bff"].principal_id
+}
+
 resource "azurerm_role_assignment" "cookie_key" {
   scope                = azurerm_key_vault.main.id
   role_definition_name = "Key Vault Crypto User"
