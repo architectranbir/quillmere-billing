@@ -19,6 +19,7 @@ check_docker() {
   command -v docker >/dev/null || fail "Docker is not installed. Install Colima (brew install colima docker docker-compose) or Docker Desktop."
   docker info >/dev/null 2>&1 || fail "Docker is not running. With Colima: colima start --cpu 4 --memory 6"
   docker compose version >/dev/null 2>&1 || fail "Docker Compose is missing. With Homebrew: brew install docker-compose && mkdir -p ~/.docker/cli-plugins && ln -sfn \"\$(brew --prefix)/opt/docker-compose/bin/docker-compose\" ~/.docker/cli-plugins/docker-compose"
+  docker buildx version >/dev/null 2>&1 || fail "Docker Buildx is missing. With Homebrew: brew install docker-buildx && ln -sfn \"\$(brew --prefix)/opt/docker-buildx/bin/docker-buildx\" ~/.docker/cli-plugins/docker-buildx"
   local mem; mem=$(docker info --format '{{.MemTotal}}')
   [ "$mem" -ge 4000000000 ] || fail "Docker has less than 4 GB of memory. With Colima: colima stop, then colima start --cpu 4 --memory 6"
 }
@@ -112,7 +113,7 @@ up() {
   fi
   echo; create_db billing; apply_all billing; make_users
   echo "Building and starting the services. The first time takes several minutes."
-  docker compose build --quiet >/dev/null 2>&1 || { docker compose --progress plain build 2>&1 | grep -iE "error|fail" | sort -u | head -40; fail "The build failed. For everything, run: docker compose --progress plain build"; }
+  docker compose --progress plain build >build.log 2>&1 || { echo; tail -n 25 build.log; fail "The build failed. Everything is in build.log"; }
   docker compose up -d --remove-orphans --wait --wait-timeout 240 || { docker compose ps -a; fail "Not everything started. Look at: docker compose logs <service>"; }
   echo "Ready: http://localhost:$(value WEB_PORT)"
 }
