@@ -4,5 +4,5 @@ RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules /usr/local/bin/
 WORKDIR /app
 COPY server.mjs .
 USER node
-HEALTHCHECK --interval=5s --timeout=3s --retries=10 CMD wget -qO- http://127.0.0.1:4004/health || exit 1
+HEALTHCHECK --interval=5s --timeout=3s --retries=10 CMD wget -qO- http://127.0.0.1:4005/health || exit 1
 CMD ["node", "server.mjs"]
