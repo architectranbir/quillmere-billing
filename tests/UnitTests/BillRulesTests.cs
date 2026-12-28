@@ -58,7 +58,7 @@ public sealed class BillRulesTests
 
     [Fact]
     public void Amounts_equal_to_a_limit_are_fine() =>
-        Assert.Empty(BillRules.Check(Bill with { Lines = [Line with { WriteOff = 10000, AppliedRate = 350, AgreedRate = 350, AgeInDays = 180, Quantity = 40, TimesPostponed = 1 }] }).Findings);
+        Assert.Empty(BillRules.Check(Bill with { Lines = [Line with { OpenAmount = 100000, WriteOff = 10000, AppliedRate = 350, AgreedRate = 350, AgeInDays = 180, Quantity = 40, TimesPostponed = 1 }] }).Findings);
 
     [Fact]
     public void A_confirmation_no_longer_counts_when_the_rate_changes()
