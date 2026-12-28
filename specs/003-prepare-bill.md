@@ -1,6 +1,6 @@
 # 003 Prepare and check a bill
 
-**Status:** draft
+**Status:** approved by the owner for this reference repository. The open questions need an answer before a real project
 
 **Goal:** The manager sees every problem before the bill leaves them.
 

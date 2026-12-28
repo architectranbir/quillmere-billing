@@ -29,7 +29,19 @@ A draft for the security review. The ten agent risks follow the OWASP Top 10 for
 | Misplaced trust in answers | Source and data time on every answer. Amounts come from code |
 | Rogue agent | Every call is logged with version and cost, and an administrator can switch the assistant off |
 
-Each control in this table gets a test in `specs/006` before the assistant is used by anyone.
+**Tested today:** numbers that are not in the bill are held back, text in a bill cannot close the block of facts, no session means no answer, and the app works without the model.
+
+**Not built yet:** source and data time on each answer, logging of model version and cost, the off switch, policy search and the fixed set of questions. The assistant is not ready for real users until these exist.
+
+## Services
+
+| Threat | Control | Tested by |
+|---|---|---|
+| One service is taken over | Own database user with few rights, separate networks, no shell in the image, read-only disk, no extra rights | Database test for the rights |
+| Another site sends a request with the cookie of the user | Strict cookie and a required header | End-to-end test |
+| A package has a known problem | The build stops | CI |
+
+Between services on a laptop, one shared key signs all tokens. A service that knows it could speak for any user. In Azure, Entra ID and managed identities replace it. The services refuse to start with the test sign-in when the environment is Production.
 
 ## Not covered on a laptop
 

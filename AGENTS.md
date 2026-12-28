@@ -4,8 +4,9 @@ For people and coding agents. This page stays short. Details are in the files it
 
 ## Commands
 
-    ./dev.sh up      database, tables, sample data
-    ./dev.sh test    must pass before any pull request
+    ./dev.sh up      build and start everything
+    ./dev.sh test    database tests
+    ./dev.sh e2e     tests through the screens. All tests must pass before a merge
 
 ## Before you write code
 
@@ -16,14 +17,15 @@ For people and coding agents. This page stays short. Details are in the files it
 ## Rules without exceptions
 
 - Every query for project data goes through the access check: lists, exports and the assistant too.
-- Only `sap-gateway-worker` writes to SAP.
+- Only `sap-gateway-worker` writes to SAP. Only `src/Sap` knows the shape of its interfaces.
+- A service gets only the database rights it needs, in a migration, with a test for what it may not do.
 - Rules in code calculate amounts. The assistant never sets, changes or approves one.
 - Approval and the posting instruction are saved in one database transaction.
 - Never retry a posting when the outcome is unknown. Look it up in SAP first.
 - Never change a migration that is on `main`. Add a new one.
 - No client data, client names, keys or passwords in code, tests, prompts or logs.
 - Never change a test to make it pass unless the spec changed.
-- A person reviews and merges. An agent never merges, deploys or reads `.env`.
+- A person reviews and merges. An agent never deploys or reads `.env`. The one exception to human review is in `docs/how-we-work.md`.
 
 ## More
 

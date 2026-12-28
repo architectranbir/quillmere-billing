@@ -1,6 +1,6 @@
 # 001 Sign in and see my projects
 
-**Status:** draft
+**Status:** approved by the owner for this reference repository. The open questions need an answer before a real project
 
 **Goal:** A manager signs in and sees only the projects assigned to them.
 

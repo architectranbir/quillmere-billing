@@ -1,6 +1,6 @@
 # 004 Approve
 
-**Status:** draft
+**Status:** approved by the owner for this reference repository. The open questions need an answer before a real project
 
 **Goal:** The right person approves one exact version of a bill.
 
