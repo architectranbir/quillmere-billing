@@ -152,7 +152,8 @@ run_tests() { # in a new database each time, so your own data is not touched
 e2e() { # the whole flow through the real screens, against the running services
   [ -f .env ] || fail "Start everything first with ./dev.sh up"
   command -v node >/dev/null || fail "Node.js is not installed."
-  (cd tests/e2e && npm ci --silent && npx playwright install chromium && WEB_URL="http://localhost:$(value WEB_PORT)" SAP_URL="http://localhost:$(value SAP_PORT)" npx playwright test)
+  local web sap; web="http://localhost:$(value WEB_PORT)"; sap="http://localhost:$(value SAP_PORT)"
+  (cd tests/e2e && npm ci --silent && npx playwright install chromium && WEB_URL=$web SAP_URL=$sap npx playwright test)
 }
 
 model() {
