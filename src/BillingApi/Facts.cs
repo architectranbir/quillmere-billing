@@ -22,7 +22,7 @@ public sealed class Facts(Database database, RulesClient rules)
               ISNULL(d.IsFixedPrice, CAST(0 AS bit)) AS IsFixedPrice, d.ContractValue, d.BilledToDate,
               (SELECT TOP (1) bt.Text FROM bill.Bill b JOIN bill.BillText bt ON bt.BillId = b.BillId AND bt.VersionNo = b.CurrentVersion WHERE b.ProjectId = p.ProjectId AND b.Status NOT IN (N'Posted', N'Rejected')) AS Text,
               ISNULL(ref.CurrentSetting(N'PendingItemLimit'), 0) AS PendingLimit,
-              ISNULL((SELECT TOP (1) Amount FROM ref.WriteOffLimit l WHERE l.BusinessUnit = d.BusinessUnit AND l.ValidFrom <= SYSUTCDATETIME() ORDER BY l.ValidFrom DESC), ISNULL(ref.CurrentSetting(N'WriteOffApprovalLimit'), 0)) AS WriteOffLimit,
+              ISNULL((SELECT TOP (1) Amount FROM ref.WriteOffLimit l WHERE l.BusinessUnit = d.BusinessUnit AND l.ValidFrom <= SYSUTCDATETIME() ORDER BY l.ValidFrom DESC), ISNULL(ref.CurrentSetting(N'WriteOffApprovalLimit'), 0)) AS WriteOffLimit, ISNULL(ref.CurrentSetting(N'WriteOffApprovalPercent'), 0) AS ApprovalPercent,
               CAST(ISNULL(ref.CurrentSetting(N'OldEntryDays'), 180) AS int) AS OldEntryDays, CAST(ISNULL(ref.CurrentSetting(N'OftenPostponed'), 2) AS int) AS OftenPostponed
             FROM sap.Project p LEFT JOIN sap.BillingDetail d ON d.ProjectId = p.ProjectId
             OUTER APPLY (SELECT TOP (1) Description, NeedsConfirmation FROM ref.TaxCode WHERE Code = d.TaxCode AND ValidFrom <= SYSUTCDATETIME() ORDER BY ValidFrom DESC) t
@@ -51,14 +51,14 @@ public sealed class Facts(Database database, RulesClient rules)
                 h.ProjectId, h.PurchaseOrder, h.BillingEmail, h.Currency, h.BillingCurrency, h.IsMemberFirm, h.EndClient, h.ReceivingCode, [.. blocks.Where(b => b.ProjectId == h.ProjectId).Select(b => b.Reason)],
                 h.TaxCode, h.TaxDescription, h.TaxNeedsConfirmation, h.ExchangeRate, h.ExchangeDate, h.ExchangeSource, h.IsFixedPrice, h.ContractValue, h.BilledToDate, h.Text,
                 [.. pending.Where(p => p.ProjectId == h.ProjectId).Select(p => new PendingFacts(p.ItemId, p.Text, p.Amount))], h.PendingLimit,
-                [.. plan.Where(p => p.ProjectId == h.ProjectId).Select(p => new WorkPackagePlan(p.WorkPackage, p.Hours))], [.. expenses.Where(e => e.ProjectId == h.ProjectId).Select(e => e.Reason)], h.WriteOffLimit, h.OldEntryDays, h.OftenPostponed,
+                [.. plan.Where(p => p.ProjectId == h.ProjectId).Select(p => new WorkPackagePlan(p.WorkPackage, p.Hours))], [.. expenses.Where(e => e.ProjectId == h.ProjectId).Select(e => e.Reason)], h.WriteOffLimit, h.ApprovalPercent, h.OldEntryDays, h.OftenPostponed,
                 [.. lines[h.ProjectId].Select(l => new LineFacts(l.EntryId, l.Type, l.Grade, l.Quantity, l.AppliedRate, l.AgreedRate, l.RateCap, l.PersonIsPlanned, l.PersonIsChargeable, l.AgeInDays, l.TimesPostponed, l.OpenAmount, l.WriteOff, l.Bill, l.WorkPackage, l.DueOn > DateTime.UtcNow.Date, l.ExpenseType))]))],
             stop);
     }
 
     private sealed record Head(
         string ProjectId, string? PurchaseOrder, string? BillingEmail, string Currency, string? BillingCurrency, bool IsMemberFirm, string? EndClient, string? ReceivingCode, string? TaxCode, string? TaxDescription, bool TaxNeedsConfirmation, decimal? ExchangeRate,
-        DateTime? ExchangeDate, string? ExchangeSource, bool IsFixedPrice, decimal? ContractValue, decimal? BilledToDate, string? Text, decimal PendingLimit, decimal WriteOffLimit,
+        DateTime? ExchangeDate, string? ExchangeSource, bool IsFixedPrice, decimal? ContractValue, decimal? BilledToDate, string? Text, decimal PendingLimit, decimal WriteOffLimit, decimal ApprovalPercent,
         int OldEntryDays, int OftenPostponed);
 
     private sealed record PendingRow(string ProjectId, string ItemId, string Text, decimal Amount);

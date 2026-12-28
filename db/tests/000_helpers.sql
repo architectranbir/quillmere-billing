@@ -20,3 +20,7 @@ BEGIN
   EXEC test.Same @Name, @E, @A;
 END;
 GO
+
+-- The first tests are about the approval itself, so there every bill needs one. 006 tests the limits.
+INSERT ref.Setting (Code, ValidFrom, Value, Owner) VALUES (N'ApproveEveryBill', '2026-01-02', 1, N'Test');
+GO

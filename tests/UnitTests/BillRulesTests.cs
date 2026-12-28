@@ -8,7 +8,7 @@ public sealed class BillRulesTests
 {
     private static readonly LineFacts Line = new("E-1", "Time", "Manager", 8, 230, 230, 350, true, true, 10, 0, 1840, 0, 1840, "Design", false, null);
     private static readonly BillFacts Bill = new("P-1", "PO-1", "accounts@example.test", "GBP", "GBP", false, null, null, [],
-        "S20", "Standard rate", false, null, null, null, false, null, null, "Design work. Total £1,840.00.", [], 1000, [new("Design", 40)], ["Travel"], 10000, 180, 2, [Line]);
+        "S20", "Standard rate", false, null, null, null, false, null, null, "Design work. Total £1,840.00.", [], 1000, [new("Design", 40)], ["Travel"], 10000, 10, 180, 2, [Line]);
 
     public static TheoryData<string, Severity, BillFacts> OneProblem => new()
     {
@@ -32,6 +32,7 @@ public sealed class BillRulesTests
         { "N01", Severity.Block, Bill with { Text = "Design work. Total £1,900.00." } },
         { "N02", Severity.Advice, Bill with { Text = null } },
         { "L07", Severity.Advice, Bill with { Lines = [Line with { Type = "Expense", ExpenseType = "Hotel" }] } },
+        { "T03", Severity.Advice, Bill with { Lines = [Line with { WriteOff = 184.01m }] } },
         { "T01", Severity.Advice, Bill with { Lines = [Line with { WriteOff = 10000.01m }] } },
         { "T02", Severity.Advice, Bill with { Lines = [Line with { Quantity = 40.5m }] } },
     };

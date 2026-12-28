@@ -28,12 +28,19 @@ The rules are code in `src/RulesService/BillRules.cs`. The limits are rows in th
 | L05 | Entry is old | Advice | `OldEntryDays` |
 | L06 | Entry was postponed several times | Advice | `OftenPostponed` |
 | L07 | Kind of expense is not in the plan | Advice | |
-| T01 | Write-offs above the limit of the business unit | Advice, shown to the approver | `ref.WriteOffLimit` |
+| T01 | Write-offs above the limit of the business unit | Finance has to approve | `ref.WriteOffLimit` |
+| T03 | Write-offs above a share of the open amount | Finance has to approve | `WriteOffApprovalPercent` |
 | T02 | More hours than planned in a work package | Advice | |
 
 An amount equal to a limit is inside it.
 
 **Enforced by the database itself:** the three amounts of an entry add up to the open amount, a write-off has a reason, a saved version never changes, the preparer cannot approve, an approval belongs to one version, and a version is posted once.
+
+## Who has to approve
+
+The manager prepares the bill and submits it. Inside the limits it goes to SAP at once. Above a limit, Finance has to approve first, and never the person who prepared the bill. The database decides this, not the screen.
+
+`ApproveEveryBill` = 1 asks for an approval of every bill. **This flow and all limits are assumptions until the business has confirmed them.**
 
 ## Amounts on the screen
 
@@ -43,6 +50,8 @@ An amount equal to a limit is inside it.
 
 ## Decisions the business still has to make
 
+- When a bill needs an approval, by whom, and whether that happens here, in SAP or in a workflow tool
+- Whether the percentage also counts for small bills. Today a write-off of 60 on a bill of 500 needs Finance
 - Which change after approval is small enough to need no new approval. Today every change needs one
 - Whether somebody has to approve an accrual. Today the manager of the project may ask for it alone
 - Every limit and tax code. The values here are examples

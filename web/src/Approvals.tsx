@@ -28,7 +28,7 @@ export function Approvals({ go, setContext }: { go: (to: string) => void; setCon
   };
   return (
     <main>
-      <div><h1>Approvals</h1><p className="lead">You decide on bills that someone else prepared. Nothing goes to SAP before you approve it.</p></div>
+      <div><h1>Approvals</h1><p className="lead">These bills crossed a limit, so Finance decides. They do not go to SAP before you approve them.</p></div>
       <dl className="stats card-row">
         <div><dt>Waiting for me</dt><dd>{waiting.length}</dd><dd className="sub">{sum(waiting, 'billAmount')} to bill</dd></div>
         <div><dt>Waiting over {LATE} days</dt><dd className={late.length ? 'bad' : undefined}>{late.length}</dd><dd className="sub">{waiting[0] && daysSince(waiting[0].requestedAt) ? `Longest: ${count(daysSince(waiting[0].requestedAt), 'day')}` : waiting[0] ? 'All came in today' : 'Nothing is waiting'}</dd></div>

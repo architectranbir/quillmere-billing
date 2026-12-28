@@ -2,7 +2,7 @@ import { ArrowLeft, History, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, call, count, day, daysSince, get, money, post, when, type BillView, type Line, type Pending } from './api';
 import type { Context } from './Assistant';
-import { Amounts, BillText, NotBooked, Split } from './BillParts';
+import { Amounts, BillText, NotBooked, Split, Summary } from './BillParts';
 import { Dialog, Loading, Message, Status } from './ui';
 
 type Choice = { bill: string; postpone: string; writeOff: string; reason: string };
@@ -29,7 +29,7 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
   const [comment, setComment] = useState('');
   const [text, setText] = useState('');
   const [byAi, setByAi] = useState(false);
-  const [asking, setAsking] = useState<'Approve' | 'Return' | 'Reject'>();
+  const [asking, setAsking] = useState<'Submit' | 'Approve' | 'Return' | 'Reject'>();
   const [log, setLog] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [note, setNote] = useState<string>();
@@ -105,13 +105,14 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
     return version;
   };
   const submit = () => run(async () => {
+    setAsking(undefined);
     let version = bill.version;
     if (changed || view.needsSave) {
       version = await save();
       await load(); // so the screen is right even when the next step fails
     }
-    await post(`/api/bills/${id}/submit`, { version, confirmed });
-    return 'Submitted. The approver can see it now.';
+    const { needsApproval } = await post<{ needsApproval: boolean }>(`/api/bills/${id}/submit`, { version, confirmed });
+    return needsApproval ? 'Submitted. Finance can see it now.' : 'Submitted. No approval is needed, so the bill is on its way to SAP.';
   });
   const decide = (decision: string, result: string) => run(async () => {
     setAsking(undefined);
@@ -132,6 +133,9 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
   const set = (entryId: string, part: Partial<Choice>) => setChoices((all) => ({ ...all, [entryId]: { ...all[entryId]!, ...part } }));
 
   const writeOff = total('writeOff');
+  // The server decides. This only tells the person beforehand what will happen.
+  const why = view.approval.everyBill ? 'Every bill needs an approval.' : writeOff > view.writeOffLimit ? `The write-off is above the limit of ${show(view.writeOffLimit)}.`
+    : writeOff * 100 > view.approval.writeOffPercent * openAmount ? `The write-off is more than ${view.approval.writeOffPercent}% of the open amount.` : undefined;
   const over = Math.max(0, writeOff - view.writeOffLimit);
   const reasons = lines.filter((l) => l.writeOff > 0);
 
@@ -245,7 +249,7 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
               <>
                 <small className="muted">{blocks.length ? (changed ? 'Save to check again' : `${count(blocks.length, 'point')} to fix first`) : missing ? `${count(missing, 'point')} to confirm first` : ''}</small>
                 <button className="second" disabled={busy || !valid || !(changed || view.needsSave)} onClick={() => run(async () => `Saved as version ${await save()}.`)}>Save</button>
-                <button className="primary" disabled={busy || !valid || blocks.length > 0 || missing > 0} onClick={submit}>Submit for approval</button>
+                <button className="primary" disabled={busy || !valid || blocks.length > 0 || missing > 0} onClick={() => setAsking('Submit')}>{why ? 'Submit for approval' : 'Submit to SAP'}</button>
               </>
             )}
             {canEdit && status === 'Submitted' && <button className="second" disabled={busy} onClick={() => run(async () => { await save(); return 'Taken back. You can change it now.'; })}>Take back to change</button>}
@@ -260,7 +264,14 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
         </div>
       )}
 
-      {asking && (
+      {asking === 'Submit' && (
+        <Dialog title="Final check" close={() => setAsking(undefined)}>
+          <Summary data={view.money} currency={bill.currency} customer={bill.customerName} totals={{ bill: total('bill'), postpone: total('postpone'), writeOff, open: openAmount }} text={text} />
+          <Message kind={why ? 'warning' : 'info'}>{why ? `${why} Finance has to approve before the bill goes to SAP.` : 'No approval is needed. The bill goes to SAP now.'}</Message>
+          <div className="buttons"><button className="primary" onClick={submit}>{why ? 'Send to Finance' : 'Send to SAP'}</button></div>
+        </Dialog>
+      )}
+      {asking && asking !== 'Submit' && (
         <Dialog title={asking === 'Approve' ? 'Approve the bill' : asking === 'Return' ? 'Return for change' : 'Reject the bill'} close={() => setAsking(undefined)}>
           <p>{asking === 'Approve' ? `${show(total('bill'))} for ${bill.customerName} goes to SAP.${writeOff > 0 ? ` ${show(writeOff)} is written off.` : ''}` : asking === 'Return' ? `${bill.preparedBy} can correct the bill and submit it again.` : 'The bill is closed and not sent to SAP. The entries stay open.'}</p>
           <label className="field">Comment for {bill.preparedBy}{asking === 'Approve' && ' (optional)'}<textarea maxLength={1000} rows={4} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
