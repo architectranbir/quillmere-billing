@@ -1,0 +1,17 @@
+name: versions
+on: { push: { branches: ["tmp/versions"] } }
+permissions: { contents: read }
+jobs:
+  v:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: 10.0.x }
+      - run: |
+          dotnet --version; mkdir x; cd x; dotnet new web -o . --no-restore >/dev/null
+          for p in Microsoft.Data.SqlClient Dapper Microsoft.AspNetCore.Authentication.JwtBearer Microsoft.Extensions.Http.Resilience OpenTelemetry.Extensions.Hosting OpenTelemetry.Exporter.OpenTelemetryProtocol OpenTelemetry.Instrumentation.AspNetCore OpenTelemetry.Instrumentation.Http Microsoft.DurableTask.Worker.AzureManaged Microsoft.DurableTask.Client.AzureManaged Microsoft.Agents.AI Microsoft.Agents.AI.OpenAI Microsoft.Extensions.AI.OpenAI Yarp.ReverseProxy xunit.v3 xunit.runner.visualstudio Microsoft.NET.Test.Sdk Microsoft.AspNetCore.Mvc.Testing; do dotnet add package $p >/tmp/l 2>&1 || { echo "FAIL $p"; tail -3 /tmp/l; }; done
+          grep PackageReference *.csproj
+          for i in dotnet/sdk:10.0 dotnet/aspnet:10.0 dotnet/aspnet:10.0-noble-chiseled dotnet/aspnet:10.0-noble-chiseled-extra dts/dts-emulator:latest mssql/azure-sql-db-server:latest; do echo "$i $(docker buildx imagetools inspect mcr.microsoft.com/$i --format '{{.Manifest.Digest}}')"; done
+          docker buildx imagetools inspect node:24-alpine --format '{{.Manifest.Digest}}'
+          docker run -d --name d mcr.microsoft.com/dts/dts-emulator:latest; sleep 5; docker logs d; docker inspect d --format '{{.Config.User}} {{.Config.Env}} {{.Config.ExposedPorts}}'
+          docker pull -q mcr.microsoft.com/mssql/azure-sql-db-server:latest; docker inspect mcr.microsoft.com/mssql/azure-sql-db-server:latest --format '{{json .Config.Labels}} {{.Config.Healthcheck}}'
