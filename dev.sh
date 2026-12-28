@@ -18,7 +18,7 @@ sql() { # sql <database> [sqlcmd options]; reads a script from standard input un
 check_docker() {
   command -v docker >/dev/null || fail "Docker is not installed. Install Colima (brew install colima docker docker-compose) or Docker Desktop."
   docker info >/dev/null 2>&1 || fail "Docker is not running. With Colima: colima start --cpu 4 --memory 6"
-  docker compose version >/dev/null 2>&1 || fail "Docker Compose is missing. With Homebrew: brew install docker-compose"
+  docker compose version >/dev/null 2>&1 || fail "Docker Compose is missing. With Homebrew: brew install docker-compose && mkdir -p ~/.docker/cli-plugins && ln -sfn \"\$(brew --prefix)/opt/docker-compose/bin/docker-compose\" ~/.docker/cli-plugins/docker-compose"
   local mem; mem=$(docker info --format '{{.MemTotal}}')
   [ "$mem" -ge 4000000000 ] || fail "Docker has less than 4 GB of memory. With Colima: colima stop, then colima start --cpu 4 --memory 6"
 }
@@ -50,25 +50,66 @@ apply_all() { # apply_all <database>
 
 create_db() { sql master -Q "IF DB_ID('$1') IS NULL CREATE DATABASE [$1];"; }
 
+login_ok() { sql master -Q "SELECT 1" >/dev/null 2>&1; }
+
+save_logs() { # everything needed to find the cause, without the password
+  { echo "== container"; docker compose ps -a
+    echo "== docker"; docker version --format 'client {{.Client.Version}}, server {{.Server.Version}}, {{.Server.Arch}}'
+    docker info --format 'memory {{.MemTotal}}, cpus {{.NCPU}}, kernel {{.KernelVersion}}'
+    echo "== image"; docker image inspect mcr.microsoft.com/mssql/azure-sql-db-server:latest --format '{{.Id}} {{.Architecture}} {{.Created}} user {{.Config.User}} env {{.Config.Env}} entry {{.Config.Entrypoint}} cmd {{.Config.Cmd}} health {{.Config.Healthcheck}}'
+    echo "== sign-in"; sql master -Q "SELECT 1"
+    echo "== log"; docker compose logs --no-color sql; } >sql.log 2>&1 || true
+}
+
+wait_for_sql() { # returns 1 when there is no sign-in after 2 minutes or the container has stopped
+  local i
+  for i in $(seq 1 40); do
+    login_ok && return 0
+    [ -n "$(docker compose ps -q --status running sql)" ] || return 1
+    printf '.'; sleep 3
+  done
+  return 1
+}
+
 up() {
   check_docker; make_env
   docker compose up -d
   printf 'Waiting for the database'
-  local i
-  for i in $(seq 1 60); do
-    if sql master -Q "SELECT 1" >/dev/null 2>&1; then
-      echo; create_db billing; apply_all billing
-      echo "Ready: 127.0.0.1, port $(grep '^SQL_PORT=' .env | cut -d= -f2), database billing."
-      return
-    fi
+  if ! wait_for_sql; then
+    # The first start of the preview image can fail while it sets the sa password.
+    save_logs; cp sql.log sql-first.log
+    printf ' starting it once more'
+    docker compose restart sql >/dev/null 2>&1
+    wait_for_sql || { echo; save_logs; fail "The database did not start. Details are in sql-first.log and sql.log. Next: ./dev.sh doctor"; }
+  fi
+  echo; create_db billing; apply_all billing
+  echo "Ready: 127.0.0.1, port $(grep '^SQL_PORT=' .env | cut -d= -f2), database billing."
+}
+
+doctor() { # starts the image as in Microsoft's guide, without our volume, to see whose fault it is
+  check_docker; make_env
+  local name=quillmere-doctor i ok=no
+  docker compose stop sql >/dev/null 2>&1 || true
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  MSSQL_SA_PASSWORD=$(grep '^MSSQL_SA_PASSWORD=' .env | cut -d= -f2-); export MSSQL_SA_PASSWORD
+  SQLCMDPASSWORD=$MSSQL_SA_PASSWORD; export SQLCMDPASSWORD
+  docker run -d --name "$name" --memory 2g --cpus 2 -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD -e SQLCMDPASSWORD mcr.microsoft.com/mssql/azure-sql-db-server:latest >/dev/null
+  printf 'Testing the image on its own'
+  for i in $(seq 1 40); do
+    if docker exec "$name" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -l 5 -Q "SELECT 1" >/dev/null 2>&1; then ok=yes; break; fi
     printf '.'; sleep 3
   done
-  echo; docker compose logs --tail 40 sql; fail "The database did not start."
+  echo
+  { echo "sign-in works: $ok"; docker ps -a --filter "name=$name"
+    docker exec "$name" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -l 5 -Q "SELECT 1"
+    docker logs "$name"; } >doctor.log 2>&1 || true
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  echo "Image on its own: sign-in works = $ok. Details are in doctor.log"
 }
 
 run_tests() { # in a new database each time, so your own data is not touched
   check_docker
-  sql master -Q "SELECT 1" >/dev/null 2>&1 || fail "The database is not running. Start it with ./dev.sh up"
+  login_ok || fail "The database is not running. Start it with ./dev.sh up"
   sql master -Q "DROP DATABASE IF EXISTS billing_test;"
   create_db billing_test; apply_all billing_test
   local f
@@ -93,6 +134,7 @@ case "${1:-}" in
   up) up ;;
   test) run_tests ;;
   model) model ;;
+  doctor) doctor ;;
   down) docker compose down ;;
-  *) echo "Usage: ./dev.sh up | test | model | down"; exit 1 ;;
+  *) echo "Usage: ./dev.sh up | test | model | doctor | down"; exit 1 ;;
 esac

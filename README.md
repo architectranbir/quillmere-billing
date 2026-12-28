@@ -19,6 +19,7 @@ You need Docker (Colima or Docker Desktop) with at least 6 GB of memory.
     ./dev.sh up      start the database, create the tables, load sample data
     ./dev.sh test    run the database tests
     ./dev.sh model   check the local AI model
+    ./dev.sh doctor  find out why the database does not start
     ./dev.sh down    stop, and keep the data
 
 The first start writes a random password to `.env`. Git ignores that file.
