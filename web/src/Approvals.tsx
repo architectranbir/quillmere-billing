@@ -30,10 +30,10 @@ export function Approvals({ go, setContext }: { go: (to: string) => void; setCon
     <main>
       <div><h1>Approvals</h1><p className="lead">You decide on bills that someone else prepared. Nothing goes to SAP before you approve it.</p></div>
       <dl className="stats card-row">
-        <div><dt>Waiting for me</dt><dd>{waiting.length}</dd><p>{sum(waiting, 'billAmount')} to bill</p></div>
-        <div><dt>Waiting over {LATE} days</dt><dd className={late.length ? 'bad' : undefined}>{late.length}</dd><p>{waiting[0] && daysSince(waiting[0].requestedAt) ? `Longest: ${count(daysSince(waiting[0].requestedAt), 'day')}` : waiting[0] ? 'All came in today' : 'Nothing is waiting'}</p></div>
-        <div><dt>Write-offs</dt><dd>{sum(waiting, 'writeOffAmount')}</dd><p>In the waiting bills</p></div>
-        <div><dt>Above the limit</dt><dd className={over.length ? 'bad' : undefined}>{over.length}</dd><p>{over.length ? 'Look at the reasons first' : 'All write-offs are inside the limits'}</p></div>
+        <div><dt>Waiting for me</dt><dd>{waiting.length}</dd><dd className="sub">{sum(waiting, 'billAmount')} to bill</dd></div>
+        <div><dt>Waiting over {LATE} days</dt><dd className={late.length ? 'bad' : undefined}>{late.length}</dd><dd className="sub">{waiting[0] && daysSince(waiting[0].requestedAt) ? `Longest: ${count(daysSince(waiting[0].requestedAt), 'day')}` : waiting[0] ? 'All came in today' : 'Nothing is waiting'}</dd></div>
+        <div><dt>Write-offs</dt><dd>{sum(waiting, 'writeOffAmount')}</dd><dd className="sub">In the waiting bills</dd></div>
+        <div><dt>Above the limit</dt><dd className={over.length ? 'bad' : undefined}>{over.length}</dd><dd className="sub">{over.length ? 'Look at the reasons first' : 'All write-offs are inside the limits'}</dd></div>
       </dl>
       <div className="tabs" role="group" aria-label="Show">
         {([['waiting', 'Waiting for me'], ['mine', 'Decided by me'], ['all', 'All']] as const).map(([key, label]) => <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label} <span>{sets[key].length}</span></button>)}

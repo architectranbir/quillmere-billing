@@ -64,10 +64,10 @@ section.part { display: grid; gap: 12px; }
 .stats > div:first-child { border-left: 0; }
 .stats dt { font-size: 13px; color: var(--quiet); }
 .stats dd { font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.stats p { font-size: 12.5px; color: var(--quiet); }
+.stats .sub { font-size: 12.5px; font-weight: 400; color: var(--quiet); }
 .card > .stats { border-top: 1px solid var(--line); }
 .stats .main { background: var(--brand-soft); border-radius: 0 0 11px 0; color: var(--brand-dark); }
-.stats .main dt, .stats .main p { color: var(--brand-dark); }
+.stats .main dt, .stats .main .sub { color: var(--brand-dark); }
 .card-row { gap: 12px; }
 .card-row > div, .card-row > div:first-child { background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 14px 20px; }
 

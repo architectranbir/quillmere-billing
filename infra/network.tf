@@ -80,11 +80,10 @@ resource "azurerm_private_dns_zone" "main" {
 }
 
 resource "azurerm_private_dns_zone_virtual_network_link" "main" {
-  for_each              = local.private
-  name                  = "link-${each.key}"
-  resource_group_name   = azurerm_resource_group.main.name
-  private_dns_zone_name = azurerm_private_dns_zone.main[each.key].name
-  virtual_network_id    = azurerm_virtual_network.main.id
+  for_each            = local.private
+  name                = "link-${each.key}"
+  private_dns_zone_id = azurerm_private_dns_zone.main[each.key].id
+  virtual_network_id  = azurerm_virtual_network.main.id
 }
 
 resource "azurerm_private_endpoint" "main" {

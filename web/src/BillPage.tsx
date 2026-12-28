@@ -123,12 +123,12 @@ export function BillPage({ id, go, ask, setContext, home }: Props) {
             </p>
           </div>
           <dl className="stats">
-            <div><dt>Write-off</dt><dd className={writeOff > 0 ? 'bad' : undefined} data-testid="total-write-off">{show(writeOff)}</dd><p>{count(lines.filter((l) => (cents(choices[l.entryId]!.writeOff) || 0) > 0).length, 'entry', 'entries')}</p></div>
+            <div><dt>Write-off</dt><dd className={writeOff > 0 ? 'bad' : undefined} data-testid="total-write-off">{show(writeOff)}</dd><dd className="sub">{count(lines.filter((l) => (cents(choices[l.entryId]!.writeOff) || 0) > 0).length, 'entry', 'entries')}</dd></div>
             {canDecide
-              ? <div><dt>Over the limit</dt><dd>{show(over)}</dd><p>Limit {show(view.writeOffLimit)}{bill.businessUnit && ` for ${bill.businessUnit}`}</p></div>
-              : <div><dt>Postpone</dt><dd>{show(total('postpone'))}</dd><p>Stays open in SAP</p></div>}
-            <div><dt>Share written off</dt><dd>{openAmount ? ((writeOff / openAmount) * 100).toFixed(1) : '0.0'}%</dd><p>Of {show(openAmount)} open</p></div>
-            <div className="main"><dt>Bill</dt><dd data-testid="total-bill">{show(total('bill'))}</dd><p>{bill.billingCurrency && bill.billingCurrency !== bill.currency ? `Billed in ${bill.billingCurrency} by SAP` : 'Without tax. SAP adds it'}</p></div>
+              ? <div><dt>Over the limit</dt><dd>{show(over)}</dd><dd className="sub">Limit {show(view.writeOffLimit)}{bill.businessUnit && ` for ${bill.businessUnit}`}</dd></div>
+              : <div><dt>Postpone</dt><dd>{show(total('postpone'))}</dd><dd className="sub">Stays open in SAP</dd></div>}
+            <div><dt>Share written off</dt><dd>{openAmount ? ((writeOff / openAmount) * 100).toFixed(1) : '0.0'}%</dd><dd className="sub">Of {show(openAmount)} open</dd></div>
+            <div className="main"><dt>Bill</dt><dd data-testid="total-bill">{show(total('bill'))}</dd><dd className="sub">{bill.billingCurrency && bill.billingCurrency !== bill.currency ? `Billed in ${bill.billingCurrency} by SAP` : 'Without tax. SAP adds it'}</dd></div>
           </dl>
         </section>
 
