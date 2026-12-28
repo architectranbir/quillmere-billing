@@ -1,0 +1,12 @@
+name: Something new
+description: A new need or a change. It starts with a spec, not with code
+labels: [spec]
+body:
+  - type: textarea
+    id: need
+    attributes: { label: "Who needs what, and why?" }
+    validations: { required: true }
+  - type: textarea
+    id: test
+    attributes: { label: "How will we know that it works?" }
+    validations: { required: true }

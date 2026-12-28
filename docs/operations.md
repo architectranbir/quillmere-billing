@@ -1,0 +1,37 @@
+# Operations
+
+## Look first
+
+| Question | Where |
+|---|---|
+| Does everything run? | `docker compose ps`. Every service shows *healthy* |
+| What does a service say? | `docker compose logs billing-api` |
+| What waits for approval? | http://localhost:8082, the workflow dashboard |
+| Is something stuck? | Table `ops.Alert`, rows without `ClosedAt` |
+| Who did what on a bill? | *Audit log* on the bill, or `ops.AuditLog` |
+
+## When something is wrong
+
+**`SyncIsLate`: no good read from SAP for a while.** Look at `ops.SyncState.LastError`. People can still look at bills. Submitting and approving wait until SAP is back. Nothing to repair afterwards.
+
+**`PostingIsLate`: a bill was tried six times.** The service goes on by itself. Check whether SAP is available. Do not post the bill by hand, or it may exist twice.
+
+**`PostingNeedsPerson`: ten tries without a clear answer.** Look in SAP for our reference, for example `QB-1000-2`. If the bill is there, enter its document number in our database with `ops.FinishPosting`. If it is not, set the posting back to *Waiting*. Two people do this together.
+
+**`ProjectLoadIsLate`: somebody waits for a project.** Usually the project does not exist in SAP or SAP is slow. Look at the log of `sync-worker`.
+
+**The assistant gives bad answers.** Switch it off first, then look for the cause:
+
+    INSERT ref.Setting (Code, ValidFrom, Value, Owner) VALUES (N'AssistantEnabled', SYSUTCDATETIME(), 0, N'<your name>');
+
+**Somebody sees a project that is not theirs.** This is a security incident. Tell the security contact at once. Keep the logs.
+
+## Change a limit
+
+Add a row with a start date. Never change an old row, or nobody can explain old bills.
+
+    INSERT ref.WriteOffLimit (BusinessUnit, ValidFrom, Amount) VALUES (N'Advisory', '2027-01-01', 25000);
+
+## Update
+
+New tables come only from new files in `db/migrations`. `./dev.sh up` applies them in order, each in one transaction. A file that was already applied and then changed stops the start.

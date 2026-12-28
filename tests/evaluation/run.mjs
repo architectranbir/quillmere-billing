@@ -31,17 +31,23 @@ const rate = (name, results, limit) => {
   summary.push({ measure: name, good: `${good} of ${results.length}`, needed: limit ? `${Math.ceil(limit * results.length)}` : 'information only', passed: !limit || good / results.length >= limit });
 };
 
-const found = { first: [], three: [], reranked: [] };
+const found = { first: [], three: [], sample: [], reranked: [] };
 for (const [question, document] of set.search) {
   const plain = await search(question, false);
   found.first.push(plain[0]?.document === document);
   found.three.push(plain.some((s) => s.document === document));
   if (!found.three.at(-1)) console.log(`  search missed: ${question} -> ${plain.map((s) => s.document)}`);
-  if (process.env.RERANK === '1') found.reranked.push((await search(question, true))[0]?.document === document);
+  if (process.env.RERANK === '1' && found.first.length % 3 === 1) {
+    found.sample.push(found.first.at(-1));
+    found.reranked.push((await search(question, true))[0]?.document === document);
+  }
 }
 rate('Right policy among the first three', found.three, limits.search);
 rate('Right policy first', found.first);
-if (process.env.RERANK === '1') rate('Right policy first, after reranking', found.reranked);
+if (process.env.RERANK === '1') {
+  rate('Every third question: right policy first', found.sample);
+  rate('Every third question: right policy first, after reranking', found.reranked);
+}
 
 const bills = {};
 const answers = [];

@@ -1,11 +1,13 @@
-import { Button, MessageBar, MessageBarBody, Spinner } from '@fluentui/react-components';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { ApiError, get, post, type Me, type TestUser } from './api';
 import { Approvals } from './Approvals';
+import { Assistant, type Context } from './Assistant';
 import { BillPage } from './BillPage';
-import { Projects } from './Projects';
+import { Queue } from './Queue';
+import { initials, Loading, Logo, Message } from './ui';
 
-export function useAddress(): [string, (to: string) => void] {
+function useAddress(): [string, (to: string) => void] {
   const [address, setAddress] = useState(location.pathname);
   useEffect(() => {
     const back = () => setAddress(location.pathname);
@@ -15,58 +17,72 @@ export function useAddress(): [string, (to: string) => void] {
   return [address, useCallback((to: string) => { history.pushState(null, '', to); setAddress(to); scrollTo(0, 0); }, [])];
 }
 
-export function Problem({ children }: { children: ReactNode }) {
-  return <MessageBar intent="error" layout="multiline" role="alert"><MessageBarBody>{children}</MessageBarBody></MessageBar>;
-}
-
 export function App() {
   const [me, setMe] = useState<Me | null>();
   const [problem, setProblem] = useState<string>();
   const [address, go] = useAddress();
+  const [asking, setAsking] = useState(false);
+  const [first, setFirst] = useState<{ question: string; billId?: number }>();
+  const [context, setContext] = useState<Context>({ title: 'Billing queue' });
 
   const load = useCallback(() => get<Me>('/api/me').then(setMe, (e: ApiError) => (e.status === 401 ? setMe(null) : setProblem(e.message))), []);
   useEffect(() => { void load(); }, [load]);
+  const ask = useCallback((question?: string) => { setFirst(question ? { question, billId: context.billId } : undefined); setAsking(true); }, [context.billId]);
 
-  if (problem) return <main><Problem>{problem}</Problem></main>;
-  if (me === undefined) return <main><Spinner label="Loading" /></main>;
+  if (problem) return <main><Message kind="error">{problem}</Message></main>;
+  if (me === undefined) return <main><Loading>Loading</Loading></main>;
   if (me === null) return <SignIn done={load} />;
 
   const bill = /^\/bills\/(\d+)$/.exec(address)?.[1];
+  const approvals = !bill && (address === '/approvals' || (address === '/' && me.isApprover));
+  const signOut = () => post('/auth/sign-out').then(() => { go('/'); setAsking(false); setMe(null); });
   return (
-    <>
+    <div className={asking ? 'app asking' : 'app'}>
       <header className="top">
-        <strong>Quillmere Billing</strong>
-        <nav className="row" aria-label="Main">
-          <Button appearance="subtle" onClick={() => go('/')} aria-current={address === '/' ? 'page' : undefined}>My projects</Button>
-          {me.isApprover && <Button appearance="subtle" onClick={() => go('/approvals')} aria-current={address === '/approvals' ? 'page' : undefined}>Approvals</Button>}
+        <div className="brand"><Logo /><span className="line" /><strong>QUILLMERE</strong><span className="where">{approvals ? 'Approvals' : 'Billing workbench'}</span></div>
+        <nav aria-label="Main">
+          {me.isApprover
+            ? <button className="link" aria-current={approvals ? 'page' : undefined} onClick={() => go('/approvals')}>Approvals</button>
+            : <button className="link" aria-current={address === '/' ? 'page' : undefined} onClick={() => go('/')}>Billing queue</button>}
         </nav>
-        <span className="space" />
-        <span>{me.displayName}</span>
-        <Button size="small" onClick={() => post('/auth/sign-out').then(() => { go('/'); setMe(null); })}>Sign out</Button>
+        <button className="ask" aria-expanded={asking} onClick={() => (asking ? setAsking(false) : ask())}><span><Sparkles size={15} aria-hidden="true" /></span>Ask Quillmere</button>
+        <div className="who"><strong>{me.displayName}</strong><span>{me.isApprover ? 'Finance approver' : 'Engagement manager'}</span></div>
+        <span className="avatar" aria-hidden="true">{initials(me.displayName)}</span>
+        <button className="link" onClick={signOut}>Sign out</button>
       </header>
-      {bill ? <BillPage key={bill} id={Number(bill)} go={go} /> : address === '/approvals' ? <Approvals go={go} /> : <Projects go={go} />}
-    </>
+      {bill ? <BillPage key={bill} id={Number(bill)} go={go} ask={ask} setContext={setContext} home={me.isApprover ? ['/approvals', 'Approvals'] : ['/', 'Billing queue']} />
+        : approvals ? <Approvals go={go} setContext={setContext} /> : <Queue go={go} setContext={setContext} />}
+      {/* A talk belongs to one bill. On another bill it starts again. */}
+      {asking && <Assistant key={context.billId ?? 'lists'} context={context} first={first?.billId === context.billId ? first?.question : undefined} close={() => setAsking(false)} />}
+    </div>
   );
 }
 
 function SignIn({ done }: { done: () => Promise<void> }) {
   const [users, setUsers] = useState<TestUser[]>([]);
   const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
   useEffect(() => { get<TestUser[]>('/auth/users').then(setUsers, (e: ApiError) => setProblem(e.message)); }, []);
+  const signIn = (signInName: string) => { setBusy(true); post('/auth/sign-in', { signInName }).then(done).catch((e: ApiError) => { setProblem(e.message); setBusy(false); }); };
   return (
-    <main className="narrow">
-      <h1>Quillmere Billing</h1>
-      <p className="muted">This is a development system with made-up data. Choose a test user.</p>
-      {problem && <Problem>{problem}</Problem>}
-      <ul className="list">
-        {users.map((u) => (
-          <li key={u.signInName} className="row between">
-            <span><strong>{u.displayName}</strong><br /><span className="muted">{u.description}</span></span>
-            <Button appearance="primary" aria-label={`Sign in as ${u.displayName}`}
-              onClick={() => post('/auth/sign-in', { signInName: u.signInName }).then(done, (e: ApiError) => setProblem(e.message))}>Sign in</Button>
-          </li>
-        ))}
-      </ul>
-    </main>
+    <>
+      <header className="top"><div className="brand"><Logo /><span className="line" /><strong>QUILLMERE</strong><span className="where">Billing workbench</span></div></header>
+      <main className="signin">
+        <h1>Sign in</h1>
+        <p className="lead">Prepare, check and approve project bills before they go to SAP.</p>
+        {problem && <Message kind="error">{problem}</Message>}
+        <ul className="card people">
+          {users.map((u) => (
+            <li key={u.signInName}>
+              <button disabled={busy} aria-label={`Sign in as ${u.displayName}`} onClick={() => signIn(u.signInName)}>
+                <span className="avatar">{initials(u.displayName)}</span>
+                <span><strong>{u.displayName}</strong><small>{u.description}</small></span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="muted">This is a development system. All people, customers and amounts are made up.</p>
+      </main>
+    </>
   );
 }

@@ -1,6 +1,6 @@
 # 3. Copy only the SAP data that billing needs
 
-**Status:** proposed
+**Status:** accepted
 
 **Decision:** Copy projects, work packages, planned and assigned hours, billing elements, time, expenses and rates. Leave out skills, cost amounts and person work agreements.
 

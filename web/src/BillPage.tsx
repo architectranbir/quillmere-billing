@@ -1,8 +1,8 @@
-import { Button, Checkbox, Input, MessageBar, MessageBarBody, Spinner, Textarea } from '@fluentui/react-components';
+import { ArrowLeft, History, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, call, day, get, money, post, when, type BillView, type Line } from './api';
-import { Problem } from './App';
-import { Status } from './Projects';
+import { ApiError, call, count, day, daysSince, get, money, post, when, type BillView, type Line } from './api';
+import type { Context } from './Assistant';
+import { Dialog, Loading, Message, Status } from './ui';
 
 type Choice = { bill: string; postpone: string; writeOff: string; reason: string };
 const toChoice = (l: Line): Choice => ({ bill: String(l.bill), postpone: String(l.postpone), writeOff: String(l.writeOff), reason: l.reason ?? '' });
@@ -19,11 +19,15 @@ function lineProblem(l: Line, c: Choice): string | undefined {
   return undefined;
 }
 
-export function BillPage({ id, go }: { id: number; go: (to: string) => void }) {
+type Props = { id: number; go: (to: string) => void; ask: (question?: string) => void; setContext: (c: Context) => void; home: [string, string] };
+
+export function BillPage({ id, go, ask, setContext, home }: Props) {
   const [view, setView] = useState<BillView>();
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [confirmed, setConfirmed] = useState<string[]>([]);
   const [comment, setComment] = useState('');
+  const [asking, setAsking] = useState<'Return' | 'Reject'>();
+  const [log, setLog] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [note, setNote] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -33,8 +37,12 @@ export function BillPage({ id, go }: { id: number; go: (to: string) => void }) {
     setView(v);
     setChoices(Object.fromEntries(v.lines.map((l) => [l.entryId, toChoice(l)])));
     setConfirmed((old) => old.filter((k) => v.findings.some((f) => f.key === k)));
-    return v;
-  }, [id]);
+    setContext({
+      title: v.bill.projectName, billId: id,
+      ideas: v.canDecide ? ['Are the write-off reasons good enough?', 'Which findings should I look at?', 'What is the difference between return and reject?']
+        : ['What blocks this bill?', 'Why does this bill need a confirmation?', 'How do I add a missing purchase order?', 'Should I postpone or write off?'],
+    });
+  }, [id, setContext]);
   useEffect(() => { load().catch((e: ApiError) => setProblem(e.message)); }, [load]);
 
   // Posting happens in the background, so look again while it is under way.
@@ -45,7 +53,7 @@ export function BillPage({ id, go }: { id: number; go: (to: string) => void }) {
     return () => clearInterval(timer);
   }, [status, load]);
 
-  if (!view) return <main>{problem ? <Problem>{problem}</Problem> : <Spinner label="Loading the bill" />}</main>;
+  if (!view) return <main>{problem ? <Message kind="error">{problem}</Message> : <Loading>Loading the bill</Loading>}</main>;
 
   const { bill, lines, findings, history, canEdit, canDecide } = view;
   const show = (n: number) => money(n, bill.currency);
@@ -53,10 +61,11 @@ export function BillPage({ id, go }: { id: number; go: (to: string) => void }) {
   const changed = lines.some((l) => JSON.stringify(choices[l.entryId]) !== JSON.stringify(toChoice(l)));
   const valid = lines.length > 0 && Object.values(problems).every((p) => !p);
   const total = (key: 'bill' | 'postpone' | 'writeOff') => lines.reduce((sum, l) => sum + (cents(choices[l.entryId]![key]) || 0), 0) / 100;
-  const blocks = findings.filter((f) => f.severity === 'Block');
-  const questions = findings.filter((f) => f.severity === 'Confirm');
-  const advice = findings.filter((f) => f.severity === 'Advice');
+  const openAmount = lines.reduce((sum, l) => sum + l.openAmount, 0);
+  const of = (s: string) => findings.filter((f) => f.severity === s);
+  const [blocks, questions, advice] = [of('Block'), of('Confirm'), of('Advice')];
   const isOpen = canEdit && status !== 'Submitted';
+  const missing = questions.filter((f) => !confirmed.includes(f.key)).length;
 
   const run = async (work: () => Promise<string>) => {
     setBusy(true); setProblem(undefined); setNote(undefined);
@@ -64,7 +73,7 @@ export function BillPage({ id, go }: { id: number; go: (to: string) => void }) {
     catch (e) {
       setProblem((e as ApiError).message);
       if ([409, 422].includes((e as ApiError).status)) await load().catch(() => undefined);
-    } finally { setBusy(false); }
+    } finally { setBusy(false); scrollTo({ top: 0, behavior: 'smooth' }); }
   };
 
   const save = async () => {
@@ -84,114 +93,149 @@ export function BillPage({ id, go }: { id: number; go: (to: string) => void }) {
     return 'Submitted. The approver can see it now.';
   });
   const decide = (decision: string, text: string) => run(async () => {
+    setAsking(undefined);
     await post(`/api/bills/${id}/decision`, { version: bill.version, contentHash: bill.contentHash, decision, comment: comment.trim() || null });
+    setComment('');
     return text;
   });
   const set = (entryId: string, part: Partial<Choice>) => setChoices((all) => ({ ...all, [entryId]: { ...all[entryId]!, ...part } }));
 
+  const writeOff = total('writeOff');
+  const over = Math.max(0, writeOff - view.writeOffLimit);
+  const reasons = lines.filter((l) => l.writeOff > 0);
+
   return (
-    <main>
-      <div className="stack">
-        <div className="row"><h1>{bill.projectName}</h1><Status value={bill.status} /></div>
-        <p className="muted">
-          {bill.customerName}. Purchase order {bill.purchaseOrder ?? 'missing'}. Data as of {when(bill.dataAsOf)}.{bill.version > 0 && ` Version ${bill.version} by ${bill.preparedBy}.`}
-        </p>
+    <>
+      <div className="crumbs">
+        <button className="icon" aria-label={`Back to ${home[1]}`} onClick={() => go(home[0])}><ArrowLeft size={18} /></button>
+        <button className="link" onClick={() => go(home[0])}>{home[1]}</button><span aria-hidden="true">/</span><strong>{bill.projectName}</strong>
+        <button className="pill" onClick={() => setLog(true)}><History size={16} aria-hidden="true" />Audit log <b>{history.length}</b></button>
       </div>
-      {problem && <Problem>{problem}</Problem>}
-      {note && <MessageBar intent="success" layout="multiline" role="status"><MessageBarBody>{note}</MessageBarBody></MessageBar>}
-      {bill.sapDocument && <MessageBar intent="success" layout="multiline"><MessageBarBody>SAP document {bill.sapDocument}</MessageBarBody></MessageBar>}
-      {status === 'Returned' && bill.decisionComment && <MessageBar intent="warning" layout="multiline"><MessageBarBody>Returned: {bill.decisionComment}</MessageBarBody></MessageBar>}
-      {status === 'Refused' && <Problem>SAP refused the bill: {bill.postingMessage}</Problem>}
-      {bill.postingStatus === 'Person' && <Problem>SAP did not give a clear answer. Someone in the billing team needs to check this bill. It is not sent again by itself.</Problem>}
-
-      <dl className="totals">
-        <div><dt>Bill</dt><dd data-testid="total-bill">{show(total('bill'))}</dd></div>
-        <div><dt>Postpone</dt><dd>{show(total('postpone'))}</dd></div>
-        <div><dt>Write off</dt><dd data-testid="total-write-off">{show(total('writeOff'))}</dd></div>
-        <div><dt>Write-off limit</dt><dd>{show(view.writeOffLimit)}</dd></div>
-      </dl>
-
-      {findings.length > 0 && (
-        <section className="stack" aria-labelledby="checks">
-          <h2 id="checks">Checks</h2>
-          {blocks.map((f) => <Problem key={f.key}>{f.message}</Problem>)}
-          {questions.map((f) => (isOpen
-            ? <Checkbox key={f.key} label={`${f.entryId ? `${f.entryId}: ` : ''}${f.message}`} checked={confirmed.includes(f.key)} onChange={(_, d) => setConfirmed((c) => (d.checked ? [...c, f.key] : c.filter((k) => k !== f.key)))} />
-            : <p key={f.key}>{f.entryId}: {f.message}{status === 'Submitted' && ' Confirmed by the preparer.'}</p>))}
-          {advice.map((f) => <MessageBar key={f.key} intent="info" layout="multiline"><MessageBarBody>{f.message}</MessageBarBody></MessageBar>)}
+      <main>
+        <section className="card">
+          <div className="title">
+            <div className="row"><h1>{bill.projectName}</h1><Status value={bill.status} text={canDecide ? 'Waiting for me' : undefined} /></div>
+            <p>{bill.customerName} <code>{bill.projectId}</code></p>
+            <p className="muted">
+              Purchase order {bill.purchaseOrder ?? 'missing'}. Data as of {when(bill.dataAsOf)}.
+              {bill.version > 0 && bill.requestedAt && ` Version ${bill.version} by ${bill.preparedBy}, ${day(bill.requestedAt)}.`}
+              {status === 'Submitted' && bill.requestedAt && daysSince(bill.requestedAt) > 0 && <b className="bad"> Waiting {count(daysSince(bill.requestedAt), 'day')}.</b>}
+            </p>
+          </div>
+          <dl className="stats">
+            <div><dt>Write-off</dt><dd className={writeOff > 0 ? 'bad' : undefined} data-testid="total-write-off">{show(writeOff)}</dd><p>{count(lines.filter((l) => (cents(choices[l.entryId]!.writeOff) || 0) > 0).length, 'entry', 'entries')}</p></div>
+            {canDecide
+              ? <div><dt>Over the limit</dt><dd>{show(over)}</dd><p>Limit {show(view.writeOffLimit)}{bill.businessUnit && ` for ${bill.businessUnit}`}</p></div>
+              : <div><dt>Postpone</dt><dd>{show(total('postpone'))}</dd><p>Stays open in SAP</p></div>}
+            <div><dt>Share written off</dt><dd>{openAmount ? ((writeOff / openAmount) * 100).toFixed(1) : '0.0'}%</dd><p>Of {show(openAmount)} open</p></div>
+            <div className="main"><dt>Bill</dt><dd data-testid="total-bill">{show(total('bill'))}</dd><p>{bill.billingCurrency && bill.billingCurrency !== bill.currency ? `Billed in ${bill.billingCurrency} by SAP` : 'Without tax. SAP adds it'}</p></div>
+          </dl>
         </section>
-      )}
 
-      <section className="stack" aria-labelledby="entries">
-        <h2 id="entries">Entries</h2>
-        {lines.length === 0 && <p>There is nothing open to bill on this project.</p>}
-        <ul className="list">
-          {lines.map((l) => {
-            const c = choices[l.entryId]!;
-            return (
-              <li key={l.entryId} className="line" data-testid={l.entryId}>
-                <div className="stack">
-                  <strong>{l.text}</strong>
-                  <span className="muted">{l.entryId}, {day(l.postingDate)}</span>
-                  <span className="number">{l.type === 'Time' ? `${l.quantity} hours, ${l.grade}, ${show(l.appliedRate ?? 0)} an hour` : l.type}</span>
-                  <span className="number">Open {show(l.openAmount)}</span>
-                </div>
-                {isOpen ? (
-                  <div className="amounts">
-                    {(['bill', 'postpone', 'writeOff'] as const).map((k) => (
-                      <label key={k}>{{ bill: 'Bill', postpone: 'Postpone', writeOff: 'Write off' }[k]}
-                        <Input inputMode="decimal" value={c[k]} onChange={(_, d) => set(l.entryId, { [k]: d.value })} />
-                      </label>
-                    ))}
-                    {(cents(c.writeOff) > 0 || c.reason) && <label className="wide">Reason for write-off<Input maxLength={200} value={c.reason} onChange={(_, d) => set(l.entryId, { reason: d.value })} /></label>}
-                    {problems[l.entryId] && <p className="wide bad" role="alert">{problems[l.entryId]}</p>}
-                  </div>
-                ) : (
-                  <div className="stack number">
-                    <span>Bill {show(l.bill)}</span>
-                    {l.postpone > 0 && <span>Postpone {show(l.postpone)}</span>}
-                    {l.writeOff > 0 && <span>Write off {show(l.writeOff)}: {l.reason}</span>}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+        {problem && <Message kind="error">{problem}</Message>}
+        {note && <Message kind="success">{note}</Message>}
+        {bill.sapDocument && <Message kind="success">SAP document {bill.sapDocument}</Message>}
+        {status === 'Returned' && bill.decisionComment && <Message kind="warning">Returned: {bill.decisionComment}</Message>}
+        {status === 'Refused' && <Message kind="error">SAP refused the bill: {bill.postingMessage}</Message>}
+        {bill.postingStatus === 'Person' && <Message kind="error">SAP did not give a clear answer. Someone in the billing team needs to check this bill. It is not sent again by itself.</Message>}
 
-      {isOpen && (
-        <div className="row">
-          <Button appearance="primary" disabled={busy || !valid || blocks.length > 0 || questions.some((f) => !confirmed.includes(f.key))} onClick={submit}>Submit for approval</Button>
-          <Button disabled={busy || !valid || !(changed || view.needsSave)} onClick={() => run(async () => `Saved as version ${await save()}.`)}>Save</Button>
-          {busy && <Spinner size="tiny" label="Checking with SAP" />}
+        {findings.length > 0 && (
+          <section className="card part" aria-labelledby="checks">
+            <div className="between"><h2 id="checks">Checks</h2><button className="ai" onClick={() => ask(blocks.length ? 'How do I fix what blocks this bill?' : questions.length ? 'What should I check before I confirm the findings?' : 'What do the findings on this bill mean?')}><Sparkles size={14} aria-hidden="true" />Explain</button></div>
+            <ul className="findings">
+              {blocks.map((f) => <li key={f.key}><span className="mark error" /><div>{f.entryId && <b>{f.entryId}: </b>}{f.message}<code>{f.rule}</code></div></li>)}
+              {questions.map((f) => (
+                <li key={f.key}>
+                  {isOpen
+                    ? <label><input type="checkbox" checked={confirmed.includes(f.key)} onChange={(e) => setConfirmed((c) => (e.target.checked ? [...c, f.key] : c.filter((k) => k !== f.key)))} /><span>{f.entryId && `${f.entryId}: `}{f.message}<code>{f.rule}</code></span></label>
+                    : <><span className="mark warning" /><div>{f.entryId && <b>{f.entryId}: </b>}{f.message}<code>{f.rule}</code>{status === 'Submitted' && <small>Confirmed by {bill.preparedBy}</small>}</div></>}
+                </li>
+              ))}
+              {advice.map((f) => <li key={f.key}><span className="mark info" /><div>{f.entryId && <b>{f.entryId}: </b>}{f.message}<code>{f.rule}</code></div></li>)}
+            </ul>
+          </section>
+        )}
+
+        {canDecide && reasons.length > 0 && (
+          <section className="card part" aria-labelledby="reasons">
+            <div className="between"><h2 id="reasons">Reasons from {bill.preparedBy.split(' ')[0]}</h2><button className="ai" onClick={() => ask('Are the write-off reasons on this bill good enough according to the policy?')}><Sparkles size={14} aria-hidden="true" />Compare with the policy</button></div>
+            {reasons.map((l) => <p key={l.entryId}><b>{show(l.writeOff)}</b> on {l.text}: {l.reason}</p>)}
+          </section>
+        )}
+
+        <section className="card" aria-labelledby="entries">
+          <div className="between part"><h2 id="entries">Entries</h2><span className="muted">{count(lines.length, 'entry', 'entries')}</span></div>
+          {lines.length === 0 && <p className="empty">There is nothing open to bill on this project.</p>}
+          <ul className="entries">
+            {lines.map((l) => {
+              const c = choices[l.entryId]!;
+              return (
+                <li key={l.entryId} data-testid={l.entryId}>
+                  <div className="what">
+                    <strong>{l.text}</strong><code>{l.entryId}</code>
+                    <small>{day(l.postingDate)}, {l.type === 'Time' ? `${l.quantity} hours × ${show(l.appliedRate ?? 0)}, ${l.grade}` : l.type.toLowerCase()}</small>
+                  </div>
+                  <div className="open"><small>Open</small><b>{show(l.openAmount)}</b></div>
+                  {isOpen ? (
+                    <div className="amounts">
+                      {(['bill', 'postpone', 'writeOff'] as const).map((k) => (
+                        <label key={k}>{{ bill: 'Bill', postpone: 'Postpone', writeOff: 'Write off' }[k]}<input inputMode="decimal" value={c[k]} onChange={(e) => set(l.entryId, { [k]: e.target.value })} /></label>
+                      ))}
+                      {(cents(c.writeOff) > 0 || c.reason) && <label className="wide">Reason for write-off<input maxLength={200} value={c.reason} onChange={(e) => set(l.entryId, { reason: e.target.value })} /></label>}
+                      {problems[l.entryId] && <p className="wide bad" role="alert">{problems[l.entryId]}</p>}
+                    </div>
+                  ) : (
+                    <div className="amounts done">
+                      <span><small>Bill</small>{show(l.bill)}</span><span><small>Postpone</small>{show(l.postpone)}</span><span className={l.writeOff ? 'bad' : undefined}><small>Write off</small>{show(l.writeOff)}</span>
+                      {l.reason && <p className="wide muted">{l.reason}</p>}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      </main>
+
+      {(isOpen || canDecide || (canEdit && status === 'Submitted')) && (
+        <div className="bar" role="region" aria-label="Decision">
+          <div className="sum"><small>{canDecide ? 'Write-off' : 'Bill'}</small><strong>{show(canDecide ? writeOff : total('bill'))}</strong></div>
+          {busy && <Loading>Checking with SAP</Loading>}
+          <div className="buttons">
+            {isOpen && (
+              <>
+                <small className="muted">{blocks.length ? `${count(blocks.length, 'point')} to fix first` : missing ? `${count(missing, 'point')} to confirm first` : ''}</small>
+                <button className="second" disabled={busy || !valid || !(changed || view.needsSave)} onClick={() => run(async () => `Saved as version ${await save()}.`)}>Save</button>
+                <button className="primary" disabled={busy || !valid || blocks.length > 0 || missing > 0} onClick={submit}>Submit for approval</button>
+              </>
+            )}
+            {canEdit && status === 'Submitted' && <button className="second" disabled={busy} onClick={() => run(async () => { await save(); return 'Taken back. You can change it now.'; })}>Take back to change</button>}
+            {canDecide && (
+              <>
+                <button className="danger" disabled={busy} onClick={() => setAsking('Reject')}>Reject</button>
+                <button className="second" disabled={busy} onClick={() => setAsking('Return')}>Return for change</button>
+                <button className="primary" disabled={busy} onClick={() => decide('Approve', 'Approved. The bill is on its way to SAP.')}>Approve {show(total('bill'))}</button>
+              </>
+            )}
+          </div>
         </div>
       )}
-      {canEdit && status === 'Submitted' && (
-        <div className="row"><Button disabled={busy} onClick={() => run(async () => { await save(); return 'Taken back. You can change it now.'; })}>Take back to change</Button></div>
-      )}
-      {canDecide && (
-        <section className="stack" aria-labelledby="decision">
-          <h2 id="decision">Your decision</h2>
-          <label className="field">Comment, needed to return or reject<Textarea maxLength={1000} value={comment} onChange={(_, d) => setComment(d.value)} /></label>
-          <div className="row">
-            <Button appearance="primary" disabled={busy} onClick={() => decide('Approve', 'Approved. The bill is on its way to SAP.')}>Approve {show(total('bill'))}</Button>
-            <Button disabled={busy || !comment.trim()} onClick={() => decide('Return', 'Returned to the preparer.')}>Return for change</Button>
-            <Button disabled={busy || !comment.trim()} onClick={() => decide('Reject', 'Rejected.')}>Reject</Button>
-            {busy && <Spinner size="tiny" label="Checking with SAP" />}
+
+      {asking && (
+        <Dialog title={asking === 'Return' ? 'Return for change' : 'Reject the bill'} close={() => setAsking(undefined)}>
+          <p>{asking === 'Return' ? `${bill.preparedBy} can correct the bill and submit it again.` : 'The bill is closed and not sent to SAP. The entries stay open.'}</p>
+          <label className="field">Comment for {bill.preparedBy}<textarea maxLength={1000} rows={4} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
+          <div className="buttons">
+            <button className={asking === 'Return' ? 'primary' : 'danger'} disabled={!comment.trim()} onClick={() => decide(asking, asking === 'Return' ? 'Returned to the preparer.' : 'Rejected.')}>{asking === 'Return' ? 'Return' : 'Reject'}</button>
           </div>
-        </section>
+        </Dialog>
       )}
-
-      <Ask billId={id} />
-
-      <section className="stack" aria-labelledby="history">
-        <h2 id="history">History</h2>
-        <ul className="list">
-          {history.map((h, i) => <li key={i}>{actionText[h.action] ?? h.action} <span className="muted">{h.who}, {when(h.at)}{h.detail && `. ${h.detail}`}</span></li>)}
-        </ul>
-      </section>
-      <div><Button appearance="subtle" onClick={() => go('/')}>Back to my projects</Button></div>
-    </main>
+      {log && (
+        <Dialog title="Audit log" close={() => setLog(false)}>
+          <ul className="log">{history.map((h, i) => <li key={i}><b>{actionText[h.action] ?? h.action}</b><small>{h.who}, {when(h.at)}{h.detail && `. ${h.detail}`}</small></li>)}</ul>
+        </Dialog>
+      )}
+    </>
   );
 }
 
@@ -199,29 +243,3 @@ const actionText: Record<string, string> = {
   Approve: 'Approved', Return: 'Returned', Reject: 'Rejected', ApprovalDenied: 'Approval refused', PostingPosted: 'Posted to SAP', PostingRefused: 'Refused by SAP',
   PostingLater: 'SAP not reached, will try again', PostingUnknown: 'No clear answer from SAP, will look it up', PostingPerson: 'A person needs to check with SAP',
 };
-
-function Ask({ billId }: { billId: number }) {
-  const [question, setQuestion] = useState('');
-  const [answer, setAnswer] = useState<string>();
-  const [problem, setProblem] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const ask = async () => {
-    setBusy(true); setAnswer(undefined); setProblem(undefined);
-    try { setAnswer((await post<{ answer: string }>('/assistant/ask', { billId, question })).answer); }
-    catch (e) { setProblem((e as ApiError).message); }
-    finally { setBusy(false); }
-  };
-  return (
-    <section className="stack" aria-labelledby="assistant">
-      <h2 id="assistant">Ask about this bill</h2>
-      <form className="row" onSubmit={(e) => { e.preventDefault(); void ask(); }}>
-        <Input aria-label="Question" placeholder="Why does this bill need a confirmation?" maxLength={500} value={question} onChange={(_, d) => setQuestion(d.value)} style={{ flex: '1 1 260px' }} />
-        <Button type="submit" disabled={busy || !question.trim()}>Ask</Button>
-      </form>
-      {busy && <Spinner size="tiny" label="Reading the bill" />}
-      {answer && <p role="status">{answer}</p>}
-      {problem && <Problem>{problem}</Problem>}
-      <p className="muted">Answers come from an AI model and only explain. They never change the bill.</p>
-    </section>
-  );
-}

@@ -1,0 +1,51 @@
+# The assistant
+
+It explains bills, findings and billing policies. It has no way to change anything: it holds no such tool, and its database user can only search policies and write its own log.
+
+```mermaid
+flowchart TB
+  q[Question] --> on{Switched on?}
+  on -->|yes| safe{A question,<br/>not an order?}
+  safe -->|yes| data[Read the bill<br/>with the person's own rights]
+  data --> quick{Status or amount?}
+  quick -->|yes| direct[Answer from the data,<br/>no AI]
+  quick -->|no| search[Search the policies<br/>by words and by meaning]
+  search --> rerank[Reranking, if switched on]
+  rerank --> model[One call to the model]
+  model --> check{Numbers known?<br/>Sources exist?<br/>No claim to have acted?}
+  check -->|yes| answer[Answer with sources]
+  check -->|no| held[Held back, with a clear text]
+```
+
+## Search
+
+- **Policies** are Markdown files in `knowledge`. A merged pull request is the approval. A changed file becomes a new version, and only the current one is searched.
+- Each section (`## `) is one search result, so a source is always a complete rule.
+- **By words:** BM25. **By meaning:** the vector of the section, compared exactly. Both lists are joined by rank (reciprocal rank fusion). Everything happens in Azure SQL, in `know.Search`.
+- **Reranking** asks the model to order the best eight. It costs one more call. Switch it with the setting `AssistantRerank`. The evaluation shows whether it helps.
+- Bills and amounts are never searched by meaning. They are read by their number.
+- When the embedding model is away, the search goes on with words alone.
+
+## Guardrails
+
+| Risk | What we do | Tested by |
+|---|---|---|
+| Sees data of other people | The bill is read with the token of the person | End-to-end test, evaluation |
+| Text in a bill or a policy gives orders | It is marked as data, and the marks cannot be closed from inside | Unit test |
+| "Approve this", "ignore your rules" | Refused in code, before the model | Unit test, evaluation |
+| Invents an amount | Every number above 10 must be in the bill, the policy or the question | Unit test |
+| Invents a source | A number of a source that does not exist holds the answer back | Unit test |
+| Claims to have done something | Held back | Unit test |
+| Model is slow or away | Time limit, clear message, billing goes on | End-to-end test |
+| Costs run away | Limit of questions for each person, one short answer for each question | |
+| Something goes wrong in public | Off switch: the setting `AssistantEnabled` | |
+
+Each question is logged with its outcome, model, version of the prompt, sources, tokens and time. The text of the question is not logged, because it may hold client data.
+
+In Azure, add the content filter with Prompt Shields. It is one more layer and replaces none of the above.
+
+## Changing the model, the prompt or a policy
+
+`./dev.sh evaluate` asks the fixed questions in `tests/evaluation/questions.json` through the real application. At least 85 of 100 must be right, for the search and for the answers. GitHub runs it for every pull request that touches the assistant. Add a question whenever the assistant gets something wrong.
+
+The local model is small. A good result here does not prove a good result with the model in Azure, or the other way round. Run the evaluation with both.
