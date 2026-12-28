@@ -37,28 +37,7 @@ builder.Services.AddReverseProxy()
         return ValueTask.CompletedTask;
     }));
 
-var app = builder.BuildService();
-
-app.Use(async (context, next) =>
-{
-    var h = context.Response.Headers;
-    h.ContentSecurityPolicy = "default-src 'self'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
-    h.XContentTypeOptions = "nosniff";
-    h["Referrer-Policy"] = "no-referrer";
-
-    // Another site can make a browser send a request, but it cannot add this header.
-    if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method) && !context.Request.Headers.ContainsKey("X-Quillmere"))
-    {
-        context.Response.StatusCode = StatusCodes.Status400BadRequest;
-        return;
-    }
-
-    await next(context);
-});
-app.UseStaticFiles(new StaticFileOptions
-{
-    OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = c.Context.Request.Path.StartsWithSegments("/assets") ? "public, max-age=31536000, immutable" : "no-cache",
-});
+var app = builder.BuildService(PublicFiles);
 
 // Test users for development. Entra ID replaces these addresses in Azure.
 var users = builder.Configuration.GetSection("Auth:TestUsers").Get<TestUser[]>() ?? [];
@@ -94,6 +73,31 @@ app.MapPost("/auth/sign-out", async (HttpContext context) =>
 app.MapReverseProxy();
 app.MapFallbackToFile("index.html").AllowAnonymous();
 app.Run();
+
+// Security headers on everything, and the screens themselves, which hold no data.
+static void PublicFiles(WebApplication app)
+{
+    app.Use(async (context, next) =>
+    {
+        var h = context.Response.Headers;
+        h.ContentSecurityPolicy = "default-src 'self'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+        h.XContentTypeOptions = "nosniff";
+        h["Referrer-Policy"] = "no-referrer";
+
+        // Another site can make a browser send a request, but it cannot add this header.
+        if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method) && !context.Request.Headers.ContainsKey("X-Quillmere"))
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+
+        await next(context);
+    });
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = c.Context.Request.Path.StartsWithSegments("/assets") ? "public, max-age=31536000, immutable" : "no-cache",
+    });
+}
 
 static Task Status(HttpResponse response, int status)
 {

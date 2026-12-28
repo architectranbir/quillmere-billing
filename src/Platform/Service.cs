@@ -52,12 +52,13 @@ public static class Service
     }
 
     /// <summary>Adds the health addresses and sign-in. Every other address needs a policy.</summary>
-    public static WebApplication BuildService(this WebApplicationBuilder builder)
+    public static WebApplication BuildService(this WebApplicationBuilder builder, Action<WebApplication>? beforeSignIn = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
         var app = builder.Build();
         app.UseExceptionHandler();
         app.UseStatusCodePages();
+        beforeSignIn?.Invoke(app);
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
