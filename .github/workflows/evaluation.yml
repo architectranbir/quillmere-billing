@@ -1,0 +1,43 @@
+name: evaluation
+# The gate for the assistant: a new model, prompt, policy or search must still answer the fixed questions.
+on:
+  pull_request:
+    paths: ["src/AgentHost/**", "knowledge/**", "tests/evaluation/**", "db/migrations/**", "compose*.yaml", ".env.example", ".github/workflows/evaluation.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: evaluation-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  assistant:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      COMPOSE_FILE: compose.yaml:compose.ollama.yaml
+      AI_QUESTIONS_PER_MINUTE: 1000
+      RERANK: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Make room for the models
+        run: sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/swift /opt/hostedtoolcache/CodeQL && df -h /
+      - name: Get the models
+        run: |
+          cp .env.example .env.names && . ./.env.names && rm .env.names
+          docker run -d --name models -v quillmere_ollama:/root/.ollama ollama/ollama:latest
+          sleep 3
+          docker exec models ollama --version
+          docker exec models ollama pull "$AI_MODEL"
+          docker exec models ollama pull "$AI_EMBEDDING_MODEL"
+          docker rm -f models
+      - run: ./dev.sh up
+      - run: ./dev.sh evaluate
+        timeout-minutes: 30
+      - name: Logs
+        if: always()
+        run: docker compose logs --tail 60 ollama; docker compose logs agent-host | grep -E 'Order|Warning|Error' | cut -c1-700 | tail -30

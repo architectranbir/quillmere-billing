@@ -8,13 +8,20 @@ public sealed class RulesClient(IHttpClientFactory clients)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
-    public async Task<IReadOnlyList<Finding>> CheckAsync(BillFacts facts, CancellationToken stop)
+    /// <summary>Checks many bills in one call.</summary>
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<Finding>>> CheckAsync(IReadOnlyList<BillFacts> bills, CancellationToken stop)
     {
+        ArgumentNullException.ThrowIfNull(bills);
+        if (bills.Count == 0)
+        {
+            return new Dictionary<string, IReadOnlyList<Finding>>();
+        }
+
         try
         {
-            using var response = await clients.CreateClient("rules-service").PostAsJsonAsync("check", facts, Json, stop);
+            using var response = await clients.CreateClient("rules-service").PostAsJsonAsync("check", bills, Json, stop);
             response.EnsureSuccessStatusCode();
-            return (await response.Content.ReadFromJsonAsync<CheckResult>(Json, stop))!.Findings;
+            return (await response.Content.ReadFromJsonAsync<List<CheckResult>>(Json, stop))!.ToDictionary(r => r.ProjectId, r => r.Findings);
         }
         catch (Exception e) when (e is HttpRequestException || (e is TaskCanceledException && !stop.IsCancellationRequested))
         {

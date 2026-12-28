@@ -1,0 +1,9 @@
+# The last line that matches wins. In a real project, name a second owner for everything below the first line.
+*                        @architectranbir
+/db/migrations/          @architectranbir
+/src/Platform/           @architectranbir
+/src/SapGatewayWorker/   @architectranbir
+/src/AgentHost/          @architectranbir
+/knowledge/              @architectranbir
+/infra/                  @architectranbir
+/.github/                @architectranbir

@@ -6,7 +6,10 @@ For people and coding agents. This page stays short. Details are in the files it
 
     ./dev.sh up      build and start everything
     ./dev.sh test    database tests
-    ./dev.sh e2e     tests through the screens. All tests must pass before a merge
+    ./dev.sh e2e       tests through the screens
+    ./dev.sh evaluate  after a change of the assistant or a policy
+
+All tests must pass before a merge.
 
 ## Before you write code
 
@@ -29,6 +32,14 @@ For people and coding agents. This page stays short. Details are in the files it
 
 ## More
 
-`docs/how-we-work.md`, `docs/code-review.md`, `docs/security.md`, `docs/versions.md`
+| Topic | File |
+|---|---|
+| Steps and gates | `docs/how-we-work.md` |
+| Plan | `docs/plan-template.md` |
+| Services and rights | `docs/architecture.md` |
+| Billing rules | `docs/billing-rules.md` |
+| Assistant | `docs/assistant.md` |
+| Review | `docs/code-review.md` |
+| Threats | `docs/security.md` |
 
 When the same mistake happens twice, add a rule here or, better, a test.

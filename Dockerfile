@@ -4,6 +4,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /repo
 COPY global.json Directory.*.props Quillmere.slnx ./
 COPY src src
+COPY knowledge knowledge
 COPY tests/UnitTests tests/UnitTests
 RUN dotnet restore Quillmere.slnx \
  && dotnet run --project tests/UnitTests -c Release \

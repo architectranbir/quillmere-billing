@@ -1,0 +1,91 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Quillmere.AgentHost;
+
+/// <summary>Answers questions about status and amounts straight from the data. Faster than a model, and never wrong about a number.</summary>
+public static partial class Quick
+{
+    /// <summary>Returns null when the question needs the model.</summary>
+    public static string? Answer(JsonElement data, string question)
+    {
+        // Only short questions of a known shape. "How do I fix the block" is one for the policies.
+        if (data.TryGetProperty("projects", out var list))
+        {
+            var projects = list.EnumerateArray().ToList();
+            if (projects.Count == 0)
+            {
+                return "You have no projects with data at the moment.";
+            }
+
+            if (First().IsMatch(question))
+            {
+                return WhichFirst(projects);
+            }
+
+            if (HowMuch().IsMatch(question))
+            {
+                var totals = projects.GroupBy(p => Text(p, "currency")).Select(g => Money(g.Sum(p => p.GetProperty("openAmount").GetDecimal()), g.Key));
+                return $"{string.Join(" and ", totals)} is open on {projects.Count} {(projects.Count == 1 ? "project" : "projects")}.";
+            }
+
+            if (Blocking().IsMatch(question))
+            {
+                var named = projects.Where(p => question.Contains(Text(p, "projectId"), StringComparison.OrdinalIgnoreCase) || question.Contains(Text(p, "projectName").Split(' ')[0], StringComparison.OrdinalIgnoreCase)).ToList();
+                var blocked = (named.Count > 0 ? named : projects).Select(p => (Name: Text(p, "projectName"), Blocks: Messages(p, "Block"))).Where(p => p.Blocks.Count > 0).ToList();
+                return blocked.Count == 0 ? (named.Count > 0 ? $"Nothing blocks {Text(named[0], "projectName")}." : "None of your projects is blocked.")
+                    : string.Join(" ", blocked.Select(b => $"{b.Name}: {string.Join(" ", b.Blocks)}"));
+            }
+
+            return null;
+        }
+
+        if (Blocking().IsMatch(question))
+        {
+            var blocks = Messages(data, "Block");
+            var open = Messages(data, "Confirm");
+            return blocks.Count > 0 ? string.Join(" ", blocks) : open.Count > 0 ? $"Nothing blocks this bill, but it needs your confirmation: {string.Join(" ", open)}" : "Nothing blocks this bill.";
+        }
+
+        if (HowMuch().IsMatch(question) && data.TryGetProperty("totalOpen", out var total))
+        {
+            var c = Text(data, "currency");
+            return $"{Money(total.GetDecimal(), c)} is open. The bill has {Money(data.GetProperty("totalToBill").GetDecimal(), c)} to bill, {Money(data.GetProperty("totalPostponed").GetDecimal(), c)} postponed and {Money(data.GetProperty("totalWrittenOff").GetDecimal(), c)} written off.";
+        }
+
+        return null;
+    }
+
+    private static string WhichFirst(List<JsonElement> projects)
+    {
+        var ready = projects.Where(p => p.GetProperty("openAmount").GetDecimal() > 0 && Messages(p, "Block").Count == 0 && Text(p, "billStatus") is not ("Submitted" or "Approved"))
+            .OrderBy(p => Text(p, "billingDue") is { Length: > 0 } d ? d : "9999").ThenByDescending(p => p.GetProperty("openAmount").GetDecimal()).ToList();
+        if (ready.Count == 0)
+        {
+            return "No project is ready to bill. Each one is blocked, already submitted or has nothing open.";
+        }
+
+        var first = ready[0];
+        var questions = Messages(first, "Confirm").Count;
+        return $"Start with {Text(first, "projectName")}. It has {Money(first.GetProperty("openAmount").GetDecimal(), Text(first, "currency"))} open and nothing blocks it."
+            + (questions > 0 ? $" You need to confirm {questions} {(questions == 1 ? "point" : "points")}." : string.Empty);
+    }
+
+    private static List<string> Messages(JsonElement item, string severity) =>
+        [.. item.GetProperty("findings").EnumerateArray().Where(f => Text(f, "severity") == severity).Select(f => Text(f, "message"))];
+
+    private static string Text(JsonElement item, string name) => item.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : string.Empty;
+
+    private static string Money(decimal amount, string currency) =>
+        (currency switch { "GBP" => "£", "EUR" => "€", "USD" => "$", _ => currency + " " }) + amount.ToString("#,0.00", CultureInfo.InvariantCulture);
+
+    [GeneratedRegex(@"\b(which|what)\b.*\bfirst\b", RegexOptions.IgnoreCase)]
+    private static partial Regex First();
+
+    [GeneratedRegex(@"^\s*how much\b.*\b(open|bill|billed)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex HowMuch();
+
+    [GeneratedRegex(@"^\s*(what|why|which|is)\b.*\b(block|blocks|blocked|blocking)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Blocking();
+}

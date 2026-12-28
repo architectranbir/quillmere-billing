@@ -10,7 +10,7 @@ The code and container images are the same on a laptop and in Azure. Only config
 | workflow-worker | Bill lifecycle and waiting for approval | Container | Container Apps |
 | sync-worker | Reads from SAP | Container | Container Apps |
 | sap-gateway-worker | The only writer to SAP | Container | Container Apps |
-| agent-host | Assistant, read only | Container | Container Apps |
+| agent-host | Assistant and policy search, read only | Container | Container Apps |
 | monitor-scheduler | Opens an alert when work is stuck | Container | Container Apps |
 
 | Dependency | Laptop | Azure |
@@ -19,6 +19,7 @@ The code and container images are the same on a laptop and in Azure. Only config
 | Workflow engine | Durable Task Scheduler emulator | Durable Task Scheduler |
 | SAP | Stand-in from `dev/sap-stub` | SAP through the integration platform |
 | AI model | Granite 4.2 in Ollama | Azure OpenAI |
+| Vectors | Qwen3 Embedding in Ollama | Azure OpenAI, text-embedding-3-large |
 | Sign-in | Test users, development only | Microsoft Entra ID |
 | Secrets | `.env`, ignored by Git | Key Vault and managed identity |
 
@@ -32,7 +33,7 @@ The code and container images are the same on a laptop and in Azure. Only config
 | workflow-worker | Reads bills, writes reminders | Workflow engine |
 | sync-worker | Writes the copy of SAP and the assignments. Cannot read bills | SAP, reading |
 | sap-gateway-worker | Takes and finishes postings, reads bills | SAP, reading and writing |
-| agent-host | None. Reads one bill through billing-api with the token of the person | AI model |
+| agent-host | Searches policies and writes its log. Reads bills only through billing-api, with the token of the person | AI model |
 | monitor-scheduler | Reads work queues, writes alerts | Nothing |
 
 Migration `0003` holds these rights as roles. In Azure the same roles go to managed identities instead of passwords.

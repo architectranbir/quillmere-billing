@@ -41,7 +41,7 @@ make_env() { # keeps every value that is already there
 
 make_users() { # one database user for each service, with only the rights of its role
   local pair name role password
-  { for pair in billing_api:DB_BILLING_API sync_worker:DB_SYNC_WORKER sap_gateway:DB_SAP_GATEWAY workflow_worker:DB_WORKFLOW_WORKER monitor:DB_MONITOR; do
+  { for pair in billing_api:DB_BILLING_API sync_worker:DB_SYNC_WORKER sap_gateway:DB_SAP_GATEWAY workflow_worker:DB_WORKFLOW_WORKER monitor:DB_MONITOR agent_host:DB_AGENT_HOST; do
       name=${pair%%:*}; role="svc_$name"; password=$(value "${pair#*:}")
       echo "IF USER_ID('$name') IS NULL CREATE USER [$name] WITH PASSWORD = '$password'; ELSE ALTER USER [$name] WITH PASSWORD = '$password';"
       echo "GO"
@@ -157,12 +157,18 @@ e2e() { # the whole flow through the real screens, against the running services
   (cd tests/e2e && npm ci --silent && npx playwright install chromium && WEB_URL=$web SAP_URL=$sap npx playwright test)
 }
 
+evaluate() { # measures the search and the answers of the assistant
+  [ -f .env ] || fail "Start everything first with ./dev.sh up"
+  command -v node >/dev/null || fail "Node.js is not installed."
+  WEB_URL="http://localhost:$(value WEB_PORT)" node tests/evaluation/run.mjs
+}
+
 model() {
   local name url
   make_env; name=$(value AI_MODEL); url=$(value AI_BASE_URL)
   command -v ollama >/dev/null || fail "Ollama is not installed. See https://ollama.com/download"
   curl -fsS "$url/models" >/dev/null 2>&1 || fail "Ollama is not running. Open the Ollama app or run: ollama serve"
-  ollama show "$name" >/dev/null 2>&1 || ollama pull "$name"
+  local each; for each in "$name" "$(value AI_EMBEDDING_MODEL)"; do ollama show "$each" >/dev/null 2>&1 || ollama pull "$each"; done
   curl -fsS --max-time 180 "$url/chat/completions" -H 'Content-Type: application/json' \
     -d "{\"model\":\"$name\",\"max_tokens\":20,\"messages\":[{\"role\":\"user\",\"content\":\"Reply with the word ready.\"}]}" >/dev/null || fail "The model did not answer."
   echo "The model $name answers."
@@ -172,9 +178,10 @@ case "${1:-}" in
   up) up ;;
   test) run_tests ;;
   e2e) e2e ;;
+  evaluate) evaluate ;;
   model) model ;;
   doctor) doctor ;;
   down) docker compose down ;;
   reset) docker compose down --volumes; echo "All local data is deleted. Start again with ./dev.sh up" ;;
-  *) echo "Usage: ./dev.sh up | test | e2e | model | doctor | down | reset"; exit 1 ;;
+  *) echo "Usage: ./dev.sh up | test | e2e | evaluate | model | doctor | down | reset"; exit 1 ;;
 esac

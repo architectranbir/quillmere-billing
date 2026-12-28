@@ -14,18 +14,14 @@
 - Limits are settings with a start date, owned by Finance.
 - Each save makes a new version. Saved versions never change.
 
-## First checks
+## Checks
 
-| Check | Result |
-|---|---|
-| Purchase order missing | Block |
-| Billing block in SAP | Block |
-| Person not assigned to the project | Confirm |
-| Rate differs from the agreed rate | Confirm |
-| Hours above plan | Advice |
+The list with limits and results is in [Billing rules](../docs/billing-rules.md).
 
 ## Acceptance
 
 1. Lowering £46,000 to £10,000 without choosing postpone or write off cannot be saved.
 2. A bill with a missing purchase order cannot be submitted, and the message says what to do.
 3. Changing a confirmed line removes the confirmation.
+4. A rate above the highest allowed rate cannot be confirmed away.
+5. A write-off equal to the limit is not above it.

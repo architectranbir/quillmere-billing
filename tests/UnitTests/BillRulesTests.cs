@@ -6,46 +6,47 @@ namespace Quillmere.UnitTests;
 
 public sealed class BillRulesTests
 {
-    private static LineFacts Line(decimal? applied = 230, decimal? agreed = 230, bool planned = true, decimal writeOff = 0, decimal hours = 8) =>
-        new("E-1", "Time", "Manager", hours, applied, agreed, planned, 1840, writeOff);
+    private static readonly LineFacts Line = new("E-1", "Time", "Manager", 8, 230, 230, 350, true, true, 10, 0, 1840, 0);
+    private static readonly BillFacts Bill = new("P-1", "PO-1", "accounts@example.test", "GBP", "GBP", false, null, null, [], 40, 10000, 180, 2, [Line]);
 
-    private static BillFacts Bill(LineFacts line, string? order = "PO-1", string[]? blocks = null) => new(order, blocks ?? [], 40, 10000, [line]);
+    public static TheoryData<string, Severity, BillFacts> OneProblem => new()
+    {
+        { "B01", Severity.Block, Bill with { PurchaseOrder = " " } },
+        { "B02", Severity.Block, Bill with { BillingEmail = null } },
+        { "B03", Severity.Block, Bill with { SapBlocks = ["Risk review is open"] } },
+        { "B04", Severity.Confirm, Bill with { BillingCurrency = "EUR" } },
+        { "B05", Severity.Block, Bill with { IsMemberFirm = true, ReceivingCode = "RC-1" } },
+        { "B06", Severity.Block, Bill with { IsMemberFirm = true, EndClient = "End client" } },
+        { "L01", Severity.Block, Bill with { Lines = [Line with { AppliedRate = 351, AgreedRate = 351 }] } },
+        { "L02", Severity.Confirm, Bill with { Lines = [Line with { AppliedRate = 240 }] } },
+        { "L03", Severity.Confirm, Bill with { Lines = [Line with { PersonIsPlanned = false }] } },
+        { "L04", Severity.Confirm, Bill with { Lines = [Line with { PersonIsChargeable = false }] } },
+        { "L05", Severity.Advice, Bill with { Lines = [Line with { AgeInDays = 181 }] } },
+        { "L06", Severity.Advice, Bill with { Lines = [Line with { TimesPostponed = 2 }] } },
+        { "T01", Severity.Advice, Bill with { Lines = [Line with { WriteOff = 10000.01m }] } },
+        { "T02", Severity.Advice, Bill with { Lines = [Line with { Quantity = 40.5m }] } },
+    };
 
     [Fact]
-    public void A_clean_bill_has_no_findings() => Assert.Empty(BillRules.Check(Bill(Line())).Findings);
+    public void A_clean_bill_has_no_findings() => Assert.Empty(BillRules.Check(Bill).Findings);
 
     [Theory]
-    [InlineData(null)]
-    [InlineData(" ")]
-    public void A_missing_purchase_order_blocks(string? order)
+    [MemberData(nameof(OneProblem))]
+    public void Each_rule_finds_its_problem_and_nothing_else(string rule, Severity severity, BillFacts bill)
     {
-        var finding = Assert.Single(BillRules.Check(Bill(Line(), order)).Findings);
-        Assert.Equal(Severity.Block, finding.Severity);
-        Assert.Contains("Add it in SAP", finding.Message, StringComparison.Ordinal);
+        var finding = Assert.Single(BillRules.Check(bill).Findings);
+        Assert.Equal((rule, severity), (finding.Rule, finding.Severity));
     }
 
     [Fact]
-    public void A_block_in_SAP_blocks() =>
-        Assert.Equal(Severity.Block, Assert.Single(BillRules.Check(Bill(Line(), blocks: ["Risk review is open"])).Findings).Severity);
-
-    [Fact]
-    public void A_person_who_is_not_planned_needs_a_confirmation() =>
-        Assert.Equal(Severity.Confirm, Assert.Single(BillRules.Check(Bill(Line(planned: false))).Findings).Severity);
+    public void Amounts_equal_to_a_limit_are_fine() =>
+        Assert.Empty(BillRules.Check(Bill with { Lines = [Line with { WriteOff = 10000, AppliedRate = 350, AgreedRate = 350, AgeInDays = 180, Quantity = 40, TimesPostponed = 1 }] }).Findings);
 
     [Fact]
     public void A_confirmation_no_longer_counts_when_the_rate_changes()
     {
-        var before = Assert.Single(BillRules.Check(Bill(Line(applied: 240))).Findings);
-        var after = Assert.Single(BillRules.Check(Bill(Line(applied: 250))).Findings);
-        Assert.Equal(Severity.Confirm, before.Severity);
+        var before = Assert.Single(BillRules.Check(Bill with { Lines = [Line with { AppliedRate = 240 }] }).Findings);
+        var after = Assert.Single(BillRules.Check(Bill with { Lines = [Line with { AppliedRate = 250 }] }).Findings);
         Assert.NotEqual(before.Key, after.Key);
-    }
-
-    [Fact]
-    public void Hours_above_plan_and_a_large_write_off_are_advice()
-    {
-        var findings = BillRules.Check(Bill(Line(hours: 41, writeOff: 10001))).Findings;
-        Assert.Equal(2, findings.Count);
-        Assert.All(findings, f => Assert.Equal(Severity.Advice, f.Severity));
     }
 }

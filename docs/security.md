@@ -16,22 +16,20 @@ A draft for the security review. The ten agent risks follow the OWASP Top 10 for
 
 ## Assistant
 
+The controls and their tests are in [The assistant](assistant.md). This table shows that none of the ten risks of the OWASP list is forgotten.
+
 | Risk | Control |
 |---|---|
-| Goal hijack through text in bills or policies | Retrieved text is marked as data. The assistant has no tool that changes anything |
-| Tool misuse | Short list of read-only tools with checked inputs |
-| Identity and privilege abuse | Tools run with the rights of the signed-in user |
-| Supply chain | Pinned versions, dependency checks, few packages |
-| Unexpected code execution | The assistant cannot run code or SQL that it wrote |
-| Memory and context poisoning | No memory shared between users. Only approved policy versions are searched |
-| Insecure communication between agents | One agent. No agent talks to another |
-| Cascading failures | Time limit, one model call per question, and the app works without the model |
-| Misplaced trust in answers | Source and data time on every answer. Amounts come from code |
-| Rogue agent | Every call is logged with version and cost, and an administrator can switch the assistant off |
-
-**Tested today:** numbers that are not in the bill are held back, text in a bill cannot close the block of facts, no session means no answer, and the app works without the model.
-
-**Not built yet:** source and data time on each answer, logging of model version and cost, the off switch, policy search and the fixed set of questions. The assistant is not ready for real users until these exist.
+| Goal hijack through text in bills or policies | Text is marked as data. Orders are refused in code. There is no tool that changes anything |
+| Tool misuse | The model has no tools. Code reads the data and searches the policies |
+| Identity and privilege abuse | Data is read with the token of the person |
+| Supply chain | Fixed versions, scans, few packages, weekly updates |
+| Unexpected code execution | No code or SQL from the model is ever run |
+| Memory and context poisoning | No memory between questions. Policies change only by pull request |
+| Insecure communication between agents | One agent |
+| Cascading failures | Time limit, no retry of the model, billing works without it |
+| Misplaced trust in answers | Sources, checked numbers, and a note where each answer comes from |
+| Rogue agent | Log for each question, off switch, evaluation before each change |
 
 ## Services
 
@@ -39,10 +37,11 @@ A draft for the security review. The ten agent risks follow the OWASP Top 10 for
 |---|---|---|
 | One service is taken over | Own database user with few rights, separate networks, no shell in the image, read-only disk, no extra rights | Database test for the rights |
 | Another site sends a request with the cookie of the user | Strict cookie and a required header | End-to-end test |
-| A package has a known problem | The build stops | CI |
+| A package, an image or a setting has a known serious problem | The build stops | CI: NuGet audit, Trivy |
+| A build step is replaced by its author | Actions are fixed to one commit | CI |
 
 Between services on a laptop, one shared key signs all tokens. A service that knows it could speak for any user. In Azure, Entra ID and managed identities replace it. The services refuse to start with the test sign-in when the environment is Production.
 
 ## Not covered on a laptop
 
-Entra ID sign-in, private network, web application firewall, Key Vault, central logging and penetration tests. These belong to the Azure step.
+Code scanning with CodeQL (needs a GitHub licence for private repositories), Entra ID sign-in, private network, web application firewall, Key Vault, central logging and penetration tests. These belong to the Azure step.

@@ -3,4 +3,7 @@
     <ProjectReference Include="../Platform/Platform.csproj" />
     <PackageReference Include="Microsoft.Agents.AI.OpenAI" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="../../knowledge/*.md" Link="knowledge/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

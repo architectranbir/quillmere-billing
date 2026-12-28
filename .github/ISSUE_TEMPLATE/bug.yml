@@ -1,0 +1,17 @@
+name: Something does not work
+description: A mistake in the application
+labels: [bug]
+body:
+  - type: markdown
+    attributes: { value: "No client data, names, keys or passwords, please. For a security problem, read SECURITY.md first." }
+  - type: textarea
+    id: steps
+    attributes: { label: "What did you do?" }
+    validations: { required: true }
+  - type: textarea
+    id: result
+    attributes: { label: "What happened, and what did you expect?" }
+    validations: { required: true }
+  - type: input
+    id: spec
+    attributes: { label: "Which spec does it break?", placeholder: "004, acceptance 2" }

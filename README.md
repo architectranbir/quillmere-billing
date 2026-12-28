@@ -1,53 +1,84 @@
 # Quillmere Billing
 
-An application that helps engagement managers prepare, check and approve project bills, and then posts them to SAP. It runs on one laptop with the same parts and the same rules it will use in Azure.
+An application that helps project managers prepare, check and approve bills, and then posts them to SAP. An assistant explains findings and billing policies. It can never change, approve or post anything.
 
-All data in this repository is made up. Never add client data, client names, API keys or passwords.
+This is a **reference**: it shows how such an application is built properly, and it runs on one laptop. All people, customers and amounts are made up.
 
-## What works
+## See it in ten minutes
 
-| Part | State |
+You need Docker with 6 GB of memory (Colima or Docker Desktop with Compose and Buildx) and [Ollama](https://ollama.com/download) for the assistant.
+
+    ./dev.sh up       build and start everything
+    ./dev.sh model    get the two local AI models, about 3 GB
+
+Open http://localhost:5080 and try this:
+
+1. Sign in as **Maya**. Open *Alder annual review*. Confirm the open point and submit.
+2. Sign in as **Grace** and approve the bill. A few seconds later it has an SAP number.
+3. Sign in as **Omar**. Open *Elder market study*, a project with many problems. Ask *Ask Quillmere* how to fix them.
+
+## How it works
+
+```mermaid
+flowchart LR
+  person([Manager or approver]) --> web[web-bff<br/>screens and sign-in]
+  web --> api[billing-api<br/>projects, bills, approval]
+  web --> agent[agent-host<br/>assistant]
+  agent -->|reads as the person| api
+  agent --> model[(AI model)]
+  api --> rules[rules-service<br/>billing checks]
+  api --> sync[sync-worker<br/>reads SAP]
+  api --> db[(Azure SQL)]
+  db --> post[sap-gateway-worker<br/>the only one that writes to SAP]
+  db --> flow[workflow-worker<br/>waiting and reminders]
+  db --> watch[monitor-scheduler<br/>alerts]
+  sync --> sap[(SAP)]
+  post --> sap
+```
+
+Four ideas hold it together:
+
+- **SAP stays the truth.** We keep a copy for speed, show how old it is, and check live before anything is submitted or approved.
+- **Rules decide, AI explains.** Amounts and checks come from code. The assistant quotes its source, and an answer with an unknown number is held back.
+- **Two people, one exact version.** The person who prepared a bill cannot approve it. Any change needs a new approval.
+- **Posted once.** When an answer from SAP is lost, the application looks first and never just sends again.
+
+## Commands
+
+| Command | What it does |
 |---|---|
-| Sign in, my projects, bill, approval, posting to SAP | Built and tested through the screens |
-| Eight services, each in its own container with its own database rights | Built and tested |
-| Assistant | First version. It explains one bill. See `specs/006` for what is missing |
-| Azure, Entra ID sign-in, private network | Not started |
-| SAP | A small stand-in in `dev/sap-stub`. Not the real interfaces |
+| `./dev.sh up` | Build and start |
+| `./dev.sh test` | Database tests |
+| `./dev.sh e2e` | The whole flow through the screens. Needs Node.js. Best on fresh data |
+| `./dev.sh evaluate` | Measure the search and the answers of the assistant. Needs the models |
+| `./dev.sh model` | Get and check the AI models |
+| `./dev.sh doctor` | Find out why the database does not start |
+| `./dev.sh down` | Stop, and keep the data |
+| `./dev.sh reset` | Delete the local data |
 
-## Run it
+Passwords are random and stay in `.env`, which Git ignores.
 
-You need Docker with at least 6 GB of memory (Colima or Docker Desktop).
+## Find your way
 
-    ./dev.sh up      build and start everything, then open http://localhost:5080
-    ./dev.sh test    database tests
-    ./dev.sh e2e     the whole flow through the screens. Needs Node.js. Use it on fresh data
-    ./dev.sh model   get and check the local AI model. Needs Ollama
-    ./dev.sh doctor  find out why the database does not start
-    ./dev.sh down    stop, and keep the data
-    ./dev.sh reset   delete the local data
-
-The first start writes random passwords to `.env`. Git ignores that file. The workflow dashboard is on http://localhost:8082.
-
-**Try it:** sign in as Maya, open Alder, confirm the question and submit. Sign in as Grace and approve. A few seconds later the bill has an SAP number.
-
-## Read next
-
-| File | Content |
+| You want to | Read |
 |---|---|
-| `docs/how-we-work.md` | Steps and gates from idea to release |
-| `docs/start-a-project.md` | How to use this as the start of a real project |
-| `specs` | What we build |
-| `docs/architecture.md` | Laptop and Azure, side by side |
-| `docs/security.md` | Threats, controls and the test for each |
-| `docs/versions.md` | Versions we use |
-
-## Where things are
+| Understand what is built | [`specs`](specs) |
+| Understand how | [Architecture](docs/architecture.md), [Billing rules](docs/billing-rules.md), [Assistant](docs/assistant.md) |
+| Know what is good and what is missing | [Well-Architected check](docs/well-architected.md), [Security](docs/security.md) |
+| Change something | [CONTRIBUTING](CONTRIBUTING.md), [How we work](docs/how-we-work.md) |
+| Run it or fix it | [Operations](docs/operations.md) |
+| Start a real project from it | [Start a project](docs/start-a-project.md) |
+| Know why we chose something | [`docs/decisions`](docs/decisions) |
 
 | Folder | Content |
 |---|---|
-| `src/<service>` | One folder for each service |
-| `src/Platform` | What all services share: health, logs, sign-in between services, database access |
-| `src/Sap` | The only code that knows the shape of the SAP interfaces |
-| `web` | The screens |
-| `db` | Tables, procedures, roles, sample data and database tests |
-| `tests` | Unit, end-to-end and background tests |
+| `src/<service>` | One folder for each service. `Platform` is shared, `Sap` knows the SAP interfaces |
+| `web` | The screens, React |
+| `db` | Tables, procedures, roles, sample data, tests |
+| `knowledge` | The billing policies the assistant may quote |
+| `infra` | Terraform for Azure |
+| `tests` | Unit, end-to-end and background tests, and the evaluation of the assistant |
+
+## Not built yet
+
+Sign-in with Entra ID, anything running in Azure, and the real SAP interfaces. The details are in [Start a project](docs/start-a-project.md).
