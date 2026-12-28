@@ -1,3 +1,4 @@
+using Azure.Monitor.OpenTelemetry.Exporter;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Hosting;
@@ -31,7 +32,7 @@ public static class Service
         builder.Services.AddSingleton(new ServiceName(name));
         builder.Services.AddHealthChecks();
         builder.Services.AddProblemDetails();
-        builder.AddTokens(name);
+        builder.AddTokens();
 
         if (!builder.Environment.IsDevelopment())
         {
@@ -46,6 +47,22 @@ public static class Service
                 .WithTracing(t => t.AddAspNetCoreInstrumentation(o => o.Filter = c => !c.Request.Path.StartsWithSegments("/health")).AddHttpClientInstrumentation())
                 .WithMetrics(m => m.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddMeter(Meter))
                 .UseOtlpExporter();
+        }
+
+        if (builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"] is { Length: > 0 } insights)
+        {
+            var credential = AzureIdentity.Create(builder.Configuration);
+            void Send(AzureMonitorExporterOptions o)
+            {
+                o.ConnectionString = insights;
+                o.Credential = credential;
+            }
+
+            builder.Logging.AddOpenTelemetry(o => o.AddAzureMonitorLogExporter(Send));
+            builder.Services.AddOpenTelemetry()
+                .ConfigureResource(r => r.AddService(name))
+                .WithTracing(t => t.AddAspNetCoreInstrumentation(o => o.Filter = c => !c.Request.Path.StartsWithSegments("/health")).AddHttpClientInstrumentation().AddAzureMonitorTraceExporter(Send))
+                .WithMetrics(m => m.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddMeter(Meter).AddAzureMonitorMetricExporter(Send));
         }
 
         return builder;
