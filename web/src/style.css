@@ -66,7 +66,7 @@ section.part { display: grid; gap: 12px; }
 .stats dd { font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .stats .sub { font-size: 12.5px; font-weight: 400; color: var(--quiet); }
 .card > .stats { border-top: 1px solid var(--line); }
-.stats .main { background: var(--brand-soft); border-radius: 0 0 11px 0; color: var(--brand-dark); }
+.stats .main { background: var(--brand-soft); color: var(--brand-dark); }
 .stats .main dt, .stats .main .sub { color: var(--brand-dark); }
 .card-row { gap: 12px; }
 .card-row > div, .card-row > div:first-child { background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 14px 20px; }
@@ -150,6 +150,7 @@ table.rows { width: 100%; border-collapse: separate; border-spacing: 0; }
 .amounts.done small { display: block; }
 .wide { grid-column: 1 / -1; }
 
+.entries > li:first-child.stuck { border-top: 0; }
 .split { padding: 16px 24px 18px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
 .split .track { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; background: var(--line-soft); }
 .split .track i { flex: 0 1 0; min-width: 3px; }
