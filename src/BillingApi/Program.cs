@@ -55,8 +55,7 @@ api.MapGet("/bills/{billId:int}", (int billId, Bills bills, CancellationToken st
 api.MapPut("/bills/{billId:int}", async (int billId, SaveBill save, Bills bills, CancellationToken stop) => new { version = await bills.SaveAsync(billId, save, stop) });
 api.MapPost("/bills/{billId:int}/submit", async (int billId, SubmitBill submit, Bills bills, CancellationToken stop) =>
 {
-    await bills.SubmitAsync(billId, submit, stop);
-    return Results.NoContent();
+    return new { needsApproval = await bills.SubmitAsync(billId, submit, stop) };
 });
 api.MapPost("/bills/{billId:int}/accruals", async (int billId, AccrueItem item, Bills bills, CancellationToken stop) =>
 {
@@ -80,7 +79,7 @@ api.MapGet("/bills/{billId:int}/facts", async (int billId, Bills bills, Cancella
     var v = await bills.ViewAsync(billId, stop);
     return new
     {
-        v.Bill.ProjectId, v.Bill.ProjectName, Customer = v.Bill.CustomerName, v.Bill.Currency, v.Bill.BillingCurrency, v.Bill.PurchaseOrder, v.Bill.Status, v.WriteOffLimit, v.Bill.DataAsOf, Tax = v.Money.TaxDescription, v.Money.IsFixedPrice, v.Money.ContractValue, v.Money.BilledToDate,
+        v.Bill.ProjectId, v.Bill.ProjectName, Customer = v.Bill.CustomerName, v.Bill.Currency, v.Bill.BillingCurrency, v.Bill.PurchaseOrder, v.Bill.Status, v.WriteOffLimit, FinanceMustApprove = v.Approval.Reason ?? "No", v.Bill.DataAsOf, Tax = v.Money.TaxDescription, v.Money.IsFixedPrice, v.Money.ContractValue, v.Money.BilledToDate,
         TextForCustomer = v.Text?.Text, NotBookedYet = v.Pending.Select(p => new { p.Text, p.Amount, p.AccrualStatus }),
         TotalOpen = v.Lines.Sum(l => l.OpenAmount), TotalToBill = v.Lines.Sum(l => l.Bill), TotalPostponed = v.Lines.Sum(l => l.Postpone), TotalWrittenOff = v.Lines.Sum(l => l.WriteOff),
         Lines = v.Lines.Select(l => new { l.EntryId, l.Type, l.Text, l.Grade, l.Quantity, l.AppliedRate, l.AgreedRate, l.OpenAmount, l.Bill, l.Postpone, l.WriteOff, l.Reason }),

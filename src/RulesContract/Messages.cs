@@ -12,7 +12,7 @@ public sealed record PendingFacts(string ItemId, string Text, decimal Amount);
 public sealed record BillFacts(
     string ProjectId, string? PurchaseOrder, string? BillingEmail, string Currency, string? BillingCurrency, bool IsMemberFirm, string? EndClient, string? ReceivingCode, IReadOnlyList<string> SapBlocks,
     string? TaxCode, string? TaxDescription, bool TaxNeedsConfirmation, decimal? ExchangeRate, DateTime? ExchangeDate, string? ExchangeSource, bool IsFixedPrice, decimal? ContractValue, decimal? BilledToDate, string? Text,
-    IReadOnlyList<PendingFacts> Pending, decimal PendingLimit, IReadOnlyList<WorkPackagePlan> Plan, IReadOnlyList<string> PlannedExpenses, decimal WriteOffLimit, int OldEntryDays, int OftenPostponed, IReadOnlyList<LineFacts> Lines);
+    IReadOnlyList<PendingFacts> Pending, decimal PendingLimit, IReadOnlyList<WorkPackagePlan> Plan, IReadOnlyList<string> PlannedExpenses, decimal WriteOffLimit, decimal ApprovalPercent, int OldEntryDays, int OftenPostponed, IReadOnlyList<LineFacts> Lines);
 
 /// <summary>Block stops the bill. Confirm needs a person to agree. Advice is information only.</summary>
 public enum Severity

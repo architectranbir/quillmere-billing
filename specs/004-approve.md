@@ -6,6 +6,7 @@
 
 ## Rules
 
+- Finance approves only when a bill crosses a limit, see [010](010-approval-by-limit.md).
 - The choices are approve, return for change and reject. Return and reject need a comment.
 - The person who prepared the bill cannot approve it.
 - Approval is tied to the version and to a fingerprint of its content. Any change needs a new approval.

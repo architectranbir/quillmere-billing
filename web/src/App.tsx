@@ -48,7 +48,7 @@ export function App() {
             : <button className="link" aria-current={address === '/' ? 'page' : undefined} onClick={() => go('/')}>Billing queue</button>}
         </nav>
         <button className="ask" aria-expanded={asking} onClick={() => (asking ? setAsking(false) : ask())}><span><Sparkles size={15} aria-hidden="true" /></span>Ask Quillmere</button>
-        <div className="who"><strong>{me.displayName}</strong><span>{me.isApprover ? 'Finance approver' : me.isSupport ? 'Support' : 'Engagement manager'}</span></div>
+        <div className="who"><strong>{me.displayName}</strong><span>{me.isApprover ? 'Finance partner' : me.isSupport ? 'Support' : 'Engagement manager'}</span></div>
         <span className="avatar" aria-hidden="true">{initials(me.displayName)}</span>
         <button className="link" onClick={signOut}>Sign out</button>
       </header>

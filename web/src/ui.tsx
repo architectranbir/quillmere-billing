@@ -27,7 +27,7 @@ const look: Record<string, [string, string]> = {
   Submitted: ['warning', 'Waiting for approval'],
   Returned: ['error', 'Returned for change'],
   Rejected: ['error', 'Rejected'],
-  Approved: ['info', 'Approved, posting to SAP'],
+  Approved: ['info', 'On its way to SAP'],
   Refused: ['error', 'Refused by SAP'],
   Posted: ['success', 'Posted to SAP'],
 };

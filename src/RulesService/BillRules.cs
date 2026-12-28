@@ -8,7 +8,7 @@ namespace Quillmere.RulesService;
 public static partial class BillRules
 {
     /// <summary>Raise this with every change to a rule.</summary>
-    public const string Version = "3";
+    public const string Version = "4";
 
     public static CheckResult Check(BillFacts bill)
     {
@@ -150,7 +150,11 @@ public static partial class BillRules
         var writeOff = b.Lines.Sum(l => l.WriteOff);
         if (writeOff > b.WriteOffLimit)
         {
-            yield return new("T01", $"T01:{Number(writeOff)}", Severity.Advice, $"The write-off is {Number(writeOff)}, above the limit of {Number(b.WriteOffLimit)}. The approver will see this.");
+            yield return new("T01", $"T01:{Number(writeOff)}", Severity.Advice, $"The write-off is {Number(writeOff)}, above the limit of {Number(b.WriteOffLimit)}. Finance has to approve this bill.");
+        }
+        else if (b.ApprovalPercent > 0 && writeOff * 100 > b.ApprovalPercent * b.Lines.Sum(l => l.OpenAmount))
+        {
+            yield return new("T03", $"T03:{Number(writeOff)}", Severity.Advice, $"The write-off is {Number(writeOff)}, more than {Number(b.ApprovalPercent)}% of the open amount. Finance has to approve this bill.");
         }
 
         foreach (var group in b.Lines.Where(l => l.Type == "Time").GroupBy(l => l.WorkPackage))

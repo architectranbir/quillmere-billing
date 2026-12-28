@@ -17,18 +17,18 @@ const start = () => ({
   projects: {
     'ALDER-01': project('ALDER-01', 'Alder annual review', '71000001', 'Alder Foods Ltd', 'PO-5501', 'Annual review fee', null, [['9200000001', 40]], [
       time('E-1001', 'ALDER-01.B1', '2026-12-02', '9200000001', 'Manager', 'Planning meeting', 8, 230),
-      time('E-1002', 'ALDER-01.B1', '2026-12-03', '9200000002', 'Associate', 'Document review', 55, 120),
+      time('E-1002', 'ALDER-01.B1', '2026-12-03', '9200000002', 'Associate', 'Document review, November', 200, 120),
       { entryId: 'E-1003', billingElementId: 'ALDER-01.B1', type: 'Expense', postingDate: '2026-12-04', partnerId: '9200000001', text: 'Train to site', expenseType: 'Travel', quantity: 1, openAmount: 146.5 },
-    ]),
+    ], 'Assurance'),
     'BIRCH-01': project('BIRCH-01', 'Birch controls advice', '71000002', 'Birch Transport Ltd', null, 'Controls advice', null, [['9200000003', 60]], [
       time('E-2001', 'BIRCH-01.B1', '2026-12-05', '9200000003', 'Manager', 'Walkthrough', 200, 230),
     ]),
     'CEDAR-01': project('CEDAR-01', 'Cedar system change', '71000003', 'Cedar Energy Ltd', 'PO-7710', 'System change', 'Risk review is open', [['9200000004', 80]], [
       time('E-3001', 'CEDAR-01.B1', '2026-12-08', '9200000004', 'Manager', 'Design work', 10, 240),
     ]),
-    'DOGWOOD-01': project('DOGWOOD-01', 'Dogwood readiness check', '71000004', 'Dogwood Homes Ltd', 'PO-8820', 'Readiness check', null, [['9200000005', 30]], [
-      time('E-4001', 'DOGWOOD-01.B1', '2026-12-10', '9200000005', 'Manager', 'Interviews', 12, 230),
-    ]),
+    'DOGWOOD-01': project('DOGWOOD-01', 'Dogwood readiness check', '71000004', 'Dogwood Homes Ltd', 'PO-8820', 'Readiness check', null, [['9200000005', 120]], [
+      time('E-4001', 'DOGWOOD-01.B1', '2026-12-10', '9200000005', 'Manager', 'Interviews', 100, 230),
+    ], 'Tax'),
     // One project that breaks many rules at once.
     'ELDER-01': {
       ...project('ELDER-01', 'Elder market study', '71000005', 'Elder Holding GmbH', 'PO-9001', 'Market study', null, [['9200000006', 40], ['9200000007', 10, false]], [
@@ -54,10 +54,10 @@ const start = () => ({
   },
 });
 
-function project(projectId, projectName, customerId, customerName, purchaseOrder, element, blockReason, plan, openEntries) {
+function project(projectId, projectName, customerId, customerName, purchaseOrder, element, blockReason, plan, openEntries, businessUnit = 'Advisory') {
   return {
     projectId, projectName, customerId, customerName, purchaseOrder, stage: 'P003', category: 'C', currency: 'GBP', startDate: '2026-07-01', endDate: '2027-06-30',
-    profitCentre: 'PC-10', businessUnit: 'Advisory', billingEmail: 'accounts@example.test', billingCurrency: 'GBP', taxCode: 'S20', fixedPrice: false, contractValue: null, billedToDate: 0, plannedMargin: 42,
+    profitCentre: 'PC-10', businessUnit, billingEmail: 'accounts@example.test', billingCurrency: 'GBP', taxCode: 'S20', fixedPrice: false, contractValue: null, billedToDate: 0, plannedMargin: 42,
     openCost: Math.round(openEntries.reduce((sum, e) => sum + e.openAmount, 0) * 55) / 100, plannedExpenses: [{ type: 'Travel', amount: 500 }], pendingItems: [], usesProjectBilling: true, changedOn: '2026-12-20T00:00:00Z',
     workPackages: [{ workPackageId: `${projectId}.1`, name: 'Delivery', startDate: '2026-07-01', endDate: '2027-06-30', blocked: false, changedOn: '2026-12-20T00:00:00Z' }],
     plannedHours: plan.map(([partnerId, hours, chargeable = true], i) => ({ workPackageId: `${projectId}.1`, demandId: `00${i + 1}0`, planVersion: '1', supplyId: `00${i + 1}0`, year: 2026, month: 12, partnerId, hours, chargeable })),

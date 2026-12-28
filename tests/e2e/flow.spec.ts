@@ -17,6 +17,11 @@ const openBill = async (page: Page, project: string | RegExp) => {
   await expect(page.getByRole('heading', { name: 'Entries' })).toBeVisible({ timeout: 60_000 });
   return Number(page.url().split('/').pop());
 };
+// The last step always shows a summary first.
+const submit = async (page: Page, to: 'Finance' | 'SAP') => {
+  await page.getByRole('button', { name: to === 'Finance' ? 'Submit for approval' : 'Submit to SAP' }).click();
+  await page.getByRole('button', { name: `Send to ${to}` }).click();
+};
 const accessible = async (page: Page) => expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([]);
 
 test.describe.configure({ mode: 'serial' });
@@ -94,12 +99,15 @@ test('003 004 005 a bill goes from draft to SAP once, even when the answer from 
   await signIn(page, 'Maya Lindqvist');
   const id = await openBill(page, 'Alder annual review');
   const line = page.getByTestId('E-1002');
-  await line.getByLabel('Bill', { exact: true }).fill('6000');
-  await line.getByLabel('Postpone', { exact: true }).fill('600');
-  const submit = page.getByRole('button', { name: 'Submit for approval' });
-  await expect(submit).toBeDisabled();
+  await line.getByLabel('Bill', { exact: true }).fill('12000');
+  await line.getByLabel('Write off', { exact: true }).fill('12000');
+  await line.getByLabel('Reason for write-off').fill('One day was repeated. Agreed on 4 December.');
+  await expect(page.getByRole('button', { name: 'Submit for approval' })).toBeDisabled();
   await page.getByLabel('E-1002: This person is not planned').check();
-  await submit.click();
+  await page.getByRole('button', { name: 'Submit for approval' }).click();
+  await expect(page.getByText('The write-off is above the limit of £10,000.00.')).toBeVisible();
+  await accessible(page);
+  await page.getByRole('button', { name: 'Send to Finance' }).click();
   await expect(page.getByTestId('status')).toHaveText('Waiting for approval');
 
   // The preparer cannot approve, not even by calling the address.
@@ -111,8 +119,12 @@ test('003 004 005 a bill goes from draft to SAP once, even when the answer from 
   await control(page, { mode: 'lost-answer' });
   await signIn(page, 'Grace Okafor');
   await page.getByRole('button', { name: 'Review Alder annual review' }).click();
-  await expect(page.getByTestId('total-bill')).toHaveText('£7,986.50');
+  await expect(page.getByTestId('total-bill')).toHaveText('£13,986.50');
   await accessible(page);
+  await page.getByRole('button', { name: 'Approve £13,986.50' }).click();
+  await expect(page.getByLabel('Comment for Maya Lindqvist (optional)')).toBeVisible();
+  await accessible(page);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
   const twice = { headers: header, data: { version: bill.version, contentHash: bill.contentHash, decision: 'Approve' } };
   const answers = await Promise.all([1, 2].map(() => page.request.post(`/api/bills/${id}/decision`, twice)));
   expect(answers.map((a) => a.status())).toEqual([204, 204]);
@@ -126,15 +138,23 @@ test('003 004 005 a bill goes from draft to SAP once, even when the answer from 
   await expect(page.getByText(`SAP document ${saved[0].document}`)).toBeVisible();
 });
 
+const writeOff = async (page: Page, entry: string, bill: string, off: string) => {
+  const line = page.getByTestId(entry);
+  await line.getByLabel('Bill', { exact: true }).fill(bill);
+  await line.getByLabel('Write off', { exact: true }).fill(off);
+  await line.getByLabel('Reason for write-off').fill('One interview was repeated. Agreed on 4 December.');
+};
+
 test('004 an old version cannot be approved, and a returned bill shows the comment', async ({ page }) => {
   await signIn(page, 'Maya Lindqvist');
   const id = await openBill(page, 'Dogwood readiness check');
-  await page.getByRole('button', { name: 'Submit for approval' }).click();
+  await writeOff(page, 'E-4001', '11000', '12000');
+  await submit(page, 'Finance');
   await expect(page.getByTestId('status')).toHaveText('Waiting for approval');
   const old = (await (await page.request.get(`/api/bills/${id}`)).json()).bill;
   await page.getByRole('button', { name: 'Take back to change' }).click();
   await expect(page.getByTestId('status')).toHaveText('Draft');
-  await page.getByRole('button', { name: 'Submit for approval' }).click();
+  await submit(page, 'Finance');
   await expect(page.getByTestId('status')).toHaveText('Waiting for approval');
 
   await signIn(page, 'Grace Okafor');
@@ -156,16 +176,17 @@ test('002 nothing is submitted while SAP is down, and an amount that changed in 
   await signIn(page, 'Maya Lindqvist');
   await openBill(page, 'Dogwood readiness check');
   await control(page, { mode: 'down' });
-  await page.getByRole('button', { name: 'Submit for approval' }).click();
+  await submit(page, 'Finance');
   await expect(page.getByText('The bill could not be checked against SAP.')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId('status')).not.toHaveText('Waiting for approval');
 
   const project = await (async () => { await control(page, { mode: 'normal' }); return (await page.request.get(`${sap}/projects/DOGWOOD-01`)).json(); })();
-  await control(page, { projects: { 'DOGWOOD-01': { openEntries: project.openEntries.map((e: { openAmount: number }) => ({ ...e, openAmount: 3000 })) } } });
-  await page.getByRole('button', { name: 'Submit for approval' }).click();
+  await control(page, { projects: { 'DOGWOOD-01': { openEntries: project.openEntries.map((e: { openAmount: number }) => ({ ...e, openAmount: 24000 })) } } });
+  await submit(page, 'Finance');
   await expect(page.getByText('Amounts have changed in SAP.')).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByTestId('total-bill')).toHaveText('£3,000.00');
-  await page.getByRole('button', { name: 'Submit for approval' }).click();
+  await expect(page.getByTestId('total-bill')).toHaveText('£24,000.00');
+  await writeOff(page, 'E-4001', '12000', '12000');
+  await submit(page, 'Finance');
   await expect(page.getByTestId('status')).toHaveText('Waiting for approval');
 });
 
@@ -175,10 +196,10 @@ test('002 003 one project can break many rules, and each finding says what to do
   for (const text of ['The name of the end client is missing in SAP.', 'above the highest allowed rate of 350', 'the customer is billed in EUR', 'planned as not chargeable', 'older than 180 days', 'already postponed 3 times']) {
     await expect(page.getByText(text)).toBeVisible();
   }
-  await expect(page.getByRole('button', { name: 'Submit for approval' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Submit to SAP' })).toBeDisabled();
 });
 
-test('007 008 a fixed price: accrual, milestone, text, and approval with a comment', async ({ page }) => {
+test('007 008 010 a fixed price: accrual, milestone, text, and to SAP without an approval', async ({ page }) => {
   await signIn(page, 'Omar Reyes');
   const id = await openBill(page, /^Open bill for fir/i);
   await expect(page.getByText('This milestone is not due yet. Postpone it.')).toBeVisible();
@@ -197,22 +218,18 @@ test('007 008 a fixed price: accrual, milestone, text, and approval with a comme
   await text.fill('Test migration. Total £99,000.00.');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('The text for the customer says 99,000, but the bill is 32,100.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Submit for approval' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Submit to SAP' })).toBeDisabled();
   await page.getByRole('button', { name: 'Write a draft' }).click();
   await expect(text).toHaveValue(/£32,100\.00/, { timeout: 100_000 });
   await expect(page.getByTestId('total-with-tax')).toHaveText('£38,520.00');
   await accessible(page);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByLabel(/are not booked yet/).check();
-  await page.getByRole('button', { name: 'Submit for approval' }).click();
-  await expect(page.getByTestId('status')).toHaveText('Waiting for approval');
-
-  await signIn(page, 'Grace Okafor');
-  await page.getByRole('button', { name: 'Review Fir data migration' }).click();
-  await page.getByRole('button', { name: 'Approve £32,100.00' }).click();
-  await page.getByLabel('Comment for Omar Reyes').fill('Good text.');
+  // No write-off, so nobody else has to approve. The manager sees everything once more, then it goes to SAP.
+  await page.getByRole('button', { name: 'Submit to SAP' }).click();
+  await expect(page.getByText('No approval is needed. The bill goes to SAP now.')).toBeVisible();
   await accessible(page);
-  await page.getByRole('button', { name: 'Approve and send to SAP' }).click();
+  await page.getByRole('button', { name: 'Send to SAP' }).click();
   await expect(page.getByTestId('status')).toHaveText('Posted to SAP', { timeout: 60_000 });
 });
 

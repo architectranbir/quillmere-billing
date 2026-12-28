@@ -46,6 +46,22 @@ export function Amounts({ data: m, currency, billingCurrency, totals }: { data: 
   );
 }
 
+/** Everything that matters about the bill, once more, before it leaves the hands of the manager. */
+export function Summary({ data: m, currency, customer, totals, text }: { data: Money; currency: string; customer: string | null; totals: Totals & { writeOff: number }; text: string }) {
+  const show = (n: number) => money(n, currency);
+  return (
+    <dl className="pairs">
+      <div><dt>Customer</dt><dd>{customer}</dd></div>
+      <div className="strong"><dt>Bill, without tax</dt><dd>{show(totals.bill)}</dd></div>
+      {m.taxPercentage !== null && <div><dt>With tax, {m.taxDescription?.toLowerCase()}</dt><dd>{show(totals.bill + Math.round(totals.bill * m.taxPercentage) / 100)}</dd></div>}
+      <div><dt>Postponed</dt><dd>{show(totals.postpone)}</dd></div>
+      <div><dt>Written off, lost revenue</dt><dd className={totals.writeOff > 0 ? 'bad' : undefined}>{show(totals.writeOff)}</dd></div>
+      <div><dt>Margin on the open work</dt><dd>{m.openCost === null ? 'Not available' : share(totals.bill + totals.postpone, m.openCost)}</dd></div>
+      <div><dt>Text for the customer</dt><dd>{text.trim() || 'No text'}</dd></div>
+    </dl>
+  );
+}
+
 const progress: Record<string, string> = { Waiting: 'On its way to SAP', Working: 'On its way to SAP', Posted: 'Posted to SAP', Person: 'No clear answer from SAP. Support looks at it.' };
 
 /** Costs that SAP knows about but that are not booked yet. */

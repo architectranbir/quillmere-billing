@@ -12,13 +12,16 @@ public sealed record BillHead(
 public sealed record MoneyView(
     string? TaxDescription, decimal? TaxPercentage, decimal? ExchangeRate, DateTime? ExchangeDate, string? ExchangeSource, bool IsFixedPrice, decimal? ContractValue, decimal? BilledToDate, decimal? OpenCost, decimal? PlannedMargin);
 
+/// <summary>When Finance has to approve. Reason is about the saved version, and null when it needs no approval.</summary>
+public sealed record ApprovalView(bool EveryBill, decimal WriteOffPercent, string? Reason);
+
 public sealed record PendingView(string ItemId, string Type, string Text, decimal Amount, DateTime? ExpectedOn, string? AccrualStatus, string? SapDocument, string? Message);
 
 public sealed record BillTextView(string Text, bool DraftedByAi);
 
 public sealed record HistoryRow(DateTime At, string Who, string Action, string? Detail);
 
-public sealed record BillView(BillHead Bill, IReadOnlyList<Row> Lines, IReadOnlyList<Finding> Findings, IReadOnlyList<HistoryRow> History, decimal WriteOffLimit, MoneyView Money, BillTextView? Text, IReadOnlyList<PendingView> Pending, bool NeedsSave, bool CanEdit, bool CanDecide);
+public sealed record BillView(BillHead Bill, IReadOnlyList<Row> Lines, IReadOnlyList<Finding> Findings, IReadOnlyList<HistoryRow> History, decimal WriteOffLimit, ApprovalView Approval, MoneyView Money, BillTextView? Text, IReadOnlyList<PendingView> Pending, bool NeedsSave, bool CanEdit, bool CanDecide);
 
 public sealed record LineChoice(string EntryId, decimal Bill, decimal Postpone, decimal WriteOff, string? Reason);
 
@@ -45,7 +48,7 @@ public sealed class Bills(Database database, Access access, SyncClient sync, Fac
         var works = await WorksOnAsync(me, head.ProjectId, stop);
         var prepared = await PreparedAsync(me, billId, stop);
         var findings = head.Status is "Posted" or "Rejected" ? [] : await CheckAsync(head.ProjectId, stop);
-        return new(head, lines, findings, history, limit, await MoneyAsync(head.ProjectId, stop), await TextAsync(billId, head.Version, stop), await PendingAsync(head.ProjectId, stop), await NeedsSaveAsync(billId, stop), works && Editable.Contains(head.Status), me.IsApprover && !prepared && head.Status == "Submitted");
+        return new(head, lines, findings, history, limit, await ApprovalAsync(billId, head.Version, stop), await MoneyAsync(head.ProjectId, stop), await TextAsync(billId, head.Version, stop), await PendingAsync(head.ProjectId, stop), await NeedsSaveAsync(billId, stop), works && Editable.Contains(head.Status), me.IsApprover && !prepared && head.Status == "Submitted");
     }
 
     public async Task<int> SaveAsync(int billId, SaveBill save, CancellationToken stop)
@@ -56,7 +59,8 @@ public sealed class Bills(Database database, Access access, SyncClient sync, Fac
             "bill.SaveVersion", new { BillId = billId, save.ExpectedVersion, me.UserId, Lines = JsonSerializer.Serialize(save.Lines, JsonSerializerOptions.Web), Text = string.IsNullOrWhiteSpace(save.Text) ? null : save.Text.Trim(), save.DraftedByAi }, "NewVersion", stop);
     }
 
-    public async Task SubmitAsync(int billId, SubmitBill submit, CancellationToken stop)
+    /// <summary>Returns true when Finance has to approve. Otherwise the bill is already on its way to SAP.</summary>
+    public async Task<bool> SubmitAsync(int billId, SubmitBill submit, CancellationToken stop)
     {
         await access.BillAsync(billId, stop);
         var me = await access.PersonAsync(stop);
@@ -91,7 +95,7 @@ public sealed class Bills(Database database, Access access, SyncClient sync, Fac
                 new { billId, submit.Version, f.Key, me.UserId }, stop);
         }
 
-        await database.CallAsync("bill.Submit", new { BillId = billId, VersionNo = submit.Version, me.UserId, SapCheckedAt = checkedAt }, stop);
+        return await database.CallAsync<int>("bill.Submit", new { BillId = billId, VersionNo = submit.Version, me.UserId, SapCheckedAt = checkedAt }, "NeedsApproval", stop) == 1;
     }
 
     public async Task DecideAsync(int billId, DecideBill decide, CancellationToken stop)
@@ -134,6 +138,12 @@ public sealed class Bills(Database database, Access access, SyncClient sync, Fac
         await access.BillAsync(billId, stop);
         await sync.ProjectAsync((await HeadAsync(billId, stop)).ProjectId, stop);
     }
+
+    private async Task<ApprovalView> ApprovalAsync(int billId, int version, CancellationToken stop) => (await database.SingleAsync<ApprovalView>(
+        """
+        SELECT CAST(ISNULL(ref.CurrentSetting(N'ApproveEveryBill'), 1) AS bit) AS EveryBill, ISNULL(ref.CurrentSetting(N'WriteOffApprovalPercent'), 0) AS WriteOffPercent, bill.ApprovalReason(@billId, @version) AS Reason
+        """,
+        new { billId, version }, stop))!;
 
     private async Task<MoneyView> MoneyAsync(string projectId, CancellationToken stop) => (await database.SingleAsync<MoneyView>(
         """
