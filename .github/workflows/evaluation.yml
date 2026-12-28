@@ -24,6 +24,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - name: Make room for the models
+        run: sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/swift /opt/hostedtoolcache/CodeQL && df -h /
       - name: Get the models
         run: |
           cp .env.example .env.names && . ./.env.names && rm .env.names

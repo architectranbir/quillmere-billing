@@ -82,7 +82,7 @@ test('003 a lower amount needs a choice, and a missing purchase order blocks the
   await line.getByLabel('Reason for write-off').fill('Agreed with the customer');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Saved as version 1.')).toBeVisible();
-  await expect(page.getByText('The write-off is 36,000, above the limit of 10,000.')).toBeVisible();
+  await expect(page.getByText('The write-off is 36,000, above the limit of 20,000.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Submit for approval' })).toBeDisabled();
   await accessible(page);
   await page.setViewportSize({ width: 390, height: 800 });
