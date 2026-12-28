@@ -24,7 +24,8 @@ p { margin: 0; }
 .line { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 2fr); gap: 12px 24px; }
 .amounts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .amounts label, .field { display: grid; gap: 4px; font-size: 13px; }
-.amounts input { min-width: 0; }
+.amounts .fui-Input { min-width: 0; width: 100%; }
+.amounts, .amounts label, .line > .stack { align-content: start; }
 .wide { grid-column: 1 / -1; }
 .bad { color: var(--colorPaletteRedForeground1); }
 @media (max-width: 700px) { .line { grid-template-columns: minmax(0, 1fr); } main { padding: 18px 16px 48px; } }

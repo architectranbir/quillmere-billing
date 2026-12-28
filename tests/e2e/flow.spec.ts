@@ -82,6 +82,8 @@ test('003 a lower amount needs a choice, and a missing purchase order blocks the
   await expect(page.getByText('The write-off is 36,000, above the limit of 10,000.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Submit for approval' })).toBeDisabled();
   await accessible(page);
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test('003 004 005 a bill goes from draft to SAP once, even when the answer from SAP is lost', async ({ page }) => {
