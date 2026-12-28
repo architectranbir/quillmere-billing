@@ -23,8 +23,9 @@ The five pillars of the Azure Well-Architected Framework, checked on 28 December
 | Images without shell, read-only disk, no extra rights | Built |
 | Scans for secrets, packages, images and infrastructure in every pull request | Built |
 | One identity for each service, private endpoints, no passwords | Prepared |
-| Sign-in with Entra ID, and tokens between services from Entra ID | Missing |
-| Web application firewall, penetration test, threat model with the client | Missing |
+| Sign-in with Entra ID, and tokens between services from Entra ID | Built, tested against a stand-in |
+| Web application firewall without a public address | Prepared |
+| Penetration test, threat model with the client | Missing |
 
 ## Cost
 
@@ -34,7 +35,7 @@ The five pillars of the Azure Well-Architected Framework, checked on 28 December
 | Questions about status and amounts answered without a model | Built |
 | Limit of questions for each person, tokens in the log | Built |
 | Test database pauses by itself, fewer copies outside production | Prepared |
-| Budgets and alerts on cost | Missing |
+| Budget with warnings | Prepared |
 
 ## Operations
 
@@ -42,8 +43,8 @@ The five pillars of the Azure Well-Architected Framework, checked on 28 December
 |---|---|
 | Everything in the repository: specs, code, database, policies, infrastructure | Built |
 | Each change is built and tested as a whole | Built |
-| Traces, metrics and logs in one standard (OpenTelemetry) | Built, needs a place to send them |
-| Alerts for stuck work | Built, on a screen for support, not yet sent to anyone |
+| Traces, metrics and logs in one standard (OpenTelemetry) | Built. Sending them to Azure Monitor is prepared |
+| Alerts for stuck work | Built, on a screen for support. The message to the team on call is prepared |
 | Runbook | [Operations](operations.md) |
 | Release to test and production with approval | Missing |
 

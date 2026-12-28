@@ -52,6 +52,7 @@ Four ideas hold it together:
 | `./dev.sh up` | Build and start |
 | `./dev.sh test` | Database tests |
 | `./dev.sh e2e` | The whole flow through the screens. Needs Node.js. Best on fresh data |
+| `./dev.sh entra` | The same application with company sign-in, against a stand-in for Entra ID, and its tests. `./dev.sh up` brings the test users back |
 | `./dev.sh evaluate` | Measure the search and the answers of the assistant. Needs the models |
 | `./dev.sh model` | Get and check the AI models |
 | `./dev.sh doctor` | Find out why the database does not start |
@@ -79,8 +80,9 @@ Passwords are random and stay in `.env`, which Git ignores.
 | `db` | Tables, procedures, roles, sample data, tests |
 | `knowledge` | The billing policies the assistant may quote |
 | `infra` | Terraform for Azure |
+| `dev` | Stand-ins for SAP and Entra ID, for laptops and tests |
 | `tests` | Unit, end-to-end and background tests, and the evaluation of the assistant |
 
 ## Not built yet
 
-Sign-in with Entra ID, anything running in Azure, and the real SAP interfaces. The details are in [Start a project](docs/start-a-project.md).
+Nothing has run in Azure yet: Entra ID sign-in is tested against a stand-in, and the Terraform is checked but was never applied. The real SAP interfaces are not connected. The details are in [Start a project](docs/start-a-project.md).

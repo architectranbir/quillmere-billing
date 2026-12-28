@@ -112,7 +112,7 @@ resource "azurerm_storage_account" "keys" {
   min_tls_version                 = "TLS1_2"
   shared_access_key_enabled       = false
   allow_nested_items_to_be_public = false
-  public_network_access_enabled   = false
+  public_network_access           = "Disabled"
   network_rules {
     bypass         = ["AzureServices"]
     default_action = "Deny"

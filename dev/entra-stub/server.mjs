@@ -1,6 +1,6 @@
 // Stands in for Entra ID and for the managed identity endpoint of Container Apps, only for tests.
 // It checks what Entra ID checks: the redirect address, PKCE, and the identity of the application.
-import { createHash, createPublicKey, generateKeyPairSync, randomUUID, sign, verify } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomUUID, sign, verify } from 'node:crypto';
 import http from 'node:http';
 
 const port = 4005;
@@ -45,7 +45,7 @@ http.createServer(async (req, res) => {
       issuer, authorization_endpoint: `${outside}/authorize`, token_endpoint: `http://entra:${port}/token`, jwks_uri: `http://entra:${port}/keys`, end_session_endpoint: `${outside}/logout`,
       response_types_supported: ['code'], subject_types_supported: ['pairwise'], id_token_signing_alg_values_supported: ['RS256'],
     });
-    case 'GET /keys': return send(200, { keys: [{ ...createPublicKey(publicKey).export({ format: 'jwk' }), kid: 'one', use: 'sig', alg: 'RS256' }] });
+    case 'GET /keys': return send(200, { keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'one', use: 'sig', alg: 'RS256' }] });
     case 'GET /authorize': {
       if (q.get('client_id') !== app.id || q.get('redirect_uri') !== app.redirect || q.get('code_challenge_method') !== 'S256' || q.get('response_type') !== 'code') return send(400, 'Unknown application, address or missing PKCE.', 'text/plain');
       const person = people[q.get('person')];

@@ -20,7 +20,7 @@ The code and container images are the same on a laptop and in Azure. Only config
 | SAP | Stand-in from `dev/sap-stub` | SAP through the integration platform |
 | AI model | Granite 4.2 in Ollama | Azure OpenAI |
 | Vectors | Qwen3 Embedding in Ollama | Azure OpenAI, text-embedding-3-large |
-| Sign-in | Test users, development only | Microsoft Entra ID |
+| Sign-in | Test users, or a stand-in for Entra ID with `./dev.sh entra` | Microsoft Entra ID |
 | Secrets | `.env`, ignored by Git | Key Vault and managed identity |
 
 ## Rights
@@ -43,4 +43,4 @@ Migration `0003` holds these rights as roles. In Azure the same roles go to mana
 - The workflow emulator keeps its state in memory. After a restart, work resumes from the bill status and outbox in the database. This is also our recovery design in Azure.
 - The local model is much smaller than the production model. Passing locally does not prove answer quality in production.
 - The stand-in is not SAP. Its addresses and field names are our own and must be compared with the real API description. Only `src/Sap` changes then.
-- A laptop cannot test private networking, firewalls, real sign-in or high availability.
+- A laptop cannot test private networking, firewalls, the real Entra ID or high availability.
