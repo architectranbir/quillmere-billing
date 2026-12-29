@@ -16,8 +16,8 @@ test('a person signs in with the company account and works with real rights', as
   await expect(page.getByText('Alder annual review')).toBeVisible();
   await expect(page.getByText('Cedar')).toHaveCount(0);
 
-  // Opening a bill needs tokens between the services too.
-  await page.getByRole('button', { name: 'Open bill for Alder annual review' }).click();
+  // Opening a bill needs tokens between the services too. Birch, because Alder may be posted already by the other tests, and a posted bill has no totals to change.
+  await page.getByRole('button', { name: 'Open bill for Birch controls advice' }).click();
   await expect(page.getByRole('region', { name: 'Totals' })).toBeVisible({ timeout: 60_000 });
   expect((await page.request.get('/api/approvals')).status()).toBe(403);
 
