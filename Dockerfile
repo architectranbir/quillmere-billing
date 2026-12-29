@@ -11,7 +11,7 @@ RUN dotnet restore Quillmere.slnx \
  && for s in BillingApp WorkflowWorker AgentHost SapGatewayWorker SapSync Monitor; do \
       dotnet publish src/$s/$s.csproj -c Release --no-restore -p:UseAppHost=false -o /out/$s || exit 1; done
 
-FROM node:24-alpine AS web
+FROM node:26-alpine AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
