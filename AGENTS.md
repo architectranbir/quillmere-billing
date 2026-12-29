@@ -20,7 +20,8 @@ All tests must pass before a merge.
 ## Rules without exceptions
 
 - Every query for project data goes through the access check: lists, exports and the assistant too.
-- Only `sap-gateway-worker` writes to SAP. Only `src/Sap` knows the shape of its interfaces.
+- Only `sap-gateway-worker` writes to SAP. Everybody else gets `SapReader` at most. Only `src/Sap` knows the shape of its interfaces.
+- billing-app opens the database as the person who asks. Never work around the row filter.
 - A service gets only the database rights it needs, in a migration, with a test for what it may not do.
 - Rules in code calculate amounts. The assistant never sets, changes or approves one.
 - Approval and the posting instruction are saved in one database transaction.

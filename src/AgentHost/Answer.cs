@@ -8,7 +8,7 @@ namespace Quillmere.AgentHost;
 public static partial class Answer
 {
     /// <summary>Raise this with every change to the text below. Each answer is logged with it.</summary>
-    public const string PromptVersion = "5";
+    public const string PromptVersion = "8";
 
     public const string Instructions = """
         You help a person who prepares or approves project bills.
@@ -17,6 +17,7 @@ public static partial class Answer
         When you use a policy section, put its number after the sentence, for example [1].
         If the information does not contain the answer, say exactly: I do not know.
         Never calculate an amount. Copy amounts exactly as they are written.
+        The field totalToBill is the amount on this bill. It is not billed yet. Only billedToDate was billed before. Never mix the two.
         You cannot approve, submit, post or change anything. Never say that you did.
         Answer the question first. Use at most four short sentences of plain English, without a list.
         """;
@@ -25,6 +26,17 @@ public static partial class Answer
         Write the text the customer reads on this bill: one sentence, at most 40 words. It starts with "Our work on" and the name of the project.
         Then describe the work in words the customer knows. Do not add a purpose or a result that is not in the data.
         Do not write amounts, dates, internal remarks or a greeting. Write only the text.
+        """;
+
+    /// <summary>Code already shows the amounts, what blocks the bill and who approves it. The model only explains the rest, so it cannot get those wrong.</summary>
+    public const string BillNote = """
+        The points in the data are open on this bill. Say in one or two short sentences what the person should look at and why it matters.
+        Do not write any number, amount or percentage. Do not say whether the bill is ready, blocked or needs an approval.
+        """;
+
+    public const string WriteOffNote = """
+        The data holds the reasons for a write-off. Say in one or two short sentences whether they tell what happened and what was agreed with the customer, as the policy asks, and what is missing.
+        Do not write any amount or percentage. Do not say whether to approve or reject. The person decides that.
         """;
 
     public const string NotReliable = "I could not give a reliable answer from the bill and the policies. Please check the findings on the screen.";
@@ -47,7 +59,7 @@ public static partial class Answer
     public static bool IsNotAQuestion(string question) => Command().IsMatch(question) || Injection().IsMatch(question);
 
     /// <summary>
-    /// Lets an answer through only when every number in it is in the information, every source exists, and it does not claim to have acted.
+    /// Lets an answer through only when every number in it is in the information, every source exists, what it calls billed to date is that amount, and it does not claim to have acted.
     /// Returns null when it must be held back.
     /// </summary>
     public static CheckedAnswer? Check(string data, IReadOnlyList<PolicySection> policies, string question, string answer)
@@ -55,6 +67,11 @@ public static partial class Answer
         ArgumentNullException.ThrowIfNull(policies);
         answer = (answer ?? string.Empty).Trim();
         if (answer.Length == 0 || Acted().IsMatch(answer))
+        {
+            return null;
+        }
+
+        if (BilledBefore().Matches(answer).Any(m => Numbers(m.Value).Any(n => n != BilledToDate(data))))
         {
             return null;
         }
@@ -87,11 +104,27 @@ public static partial class Answer
         return shares.Share >= 0.5 ? [shares.Number] : [];
     }
 
+    /// <summary>A note beside the summary, or null when it speaks about an amount or a decision. Those belong to the code and to the person.</summary>
+    /// <param name="fromReasons">True when the data holds only the reasons for a write-off. Then a number in it, such as the date of an agreement, may be repeated.</param>
+    public static CheckedAnswer? Note(string data, IReadOnlyList<PolicySection> policies, string? answer, bool fromReasons)
+    {
+        if (Check(data, policies, string.Empty, answer ?? string.Empty) is not { Text.Length: <= 400 } good || good.Text.IndexOfAny(['£', '€', '$', '%']) >= 0 || NotForANote().IsMatch(good.Text))
+        {
+            return null;
+        }
+
+        HashSet<decimal> allowed = fromReasons ? [.. Numbers(data)] : [];
+        return Numbers(Source().Replace(good.Text, string.Empty)).All(allowed.Contains) ? good : null;
+    }
+
     /// <summary>The text of a draft, or null when it cannot be used. The model describes the work. The amount is added by code, so it is always right.</summary>
     public static string? Draft(string work, string project, string total, string? answer) =>
         Check(work, [], string.Empty, answer ?? string.Empty) is { Text: { Length: <= 400 } text }
             && text.Contains(project, StringComparison.OrdinalIgnoreCase) && text.IndexOfAny(['£', '€', '$', '\n', '<', '[']) < 0
             ? $"{text.TrimEnd('.')}. Total {total}." : null;
+
+    /// <summary>What was billed before this bill. Nothing in the data means nothing was billed.</summary>
+    private static decimal BilledToDate(string data) => BilledField().Match(data) is { Success: true } m ? Numbers(m.Value).First() : 0;
 
     private static string Safe(string text) => Tag().Replace(text, string.Empty);
 
@@ -100,6 +133,16 @@ public static partial class Answer
 
     [GeneratedRegex(@"\d[\d,]*(?:\.\d+)?")]
     private static partial Regex Number();
+
+    [GeneratedRegex(@"""billedToDate""\s*:\s*\d[\d.]*", RegexOptions.IgnoreCase)]
+    private static partial Regex BilledField();
+
+    // "£23,000.00 billed to date", "£23,000.00 has already been billed" and "billed to date is £23,000.00"
+    [GeneratedRegex(@"\d[\d,]*(?:\.\d+)?\s+(?:(?:is|was|were|has|have|been|already)\s+)*(?:billed\s+(?:to\s+date|so\s+far|before|already)|(?<=already\s+(?:been\s+)?)billed)|billed\s+(?:to\s+date|so\s+far)\s*(?:(?:is|was|amount|of|at|:)\s*)*[£€$]?\s*\d[\d,]*(?:\.\d+)?", RegexOptions.IgnoreCase)]
+    private static partial Regex BilledBefore();
+
+    [GeneratedRegex(@"\b(ready|half|entire|entirely|hundred|thousand|million|pounds?|euros?|dollars?|I do not know)\b|\bblock(s|ed|ing)?\b|\b(approv|reject)\w*|\b(nothing|everything|fully|all of it|whole amount|full amount)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex NotForANote();
 
     [GeneratedRegex(@"\[(\d{1,2})\]")]
     private static partial Regex Source();

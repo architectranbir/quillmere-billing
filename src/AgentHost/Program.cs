@@ -12,7 +12,7 @@ using Quillmere.Platform;
 
 var builder = Service.Create("agent-host", args);
 builder.AddDatabase();
-builder.AddServiceClient("billing-api");
+builder.AddServiceClient("billing-app");
 
 // The same code talks to the local model and to Azure OpenAI. Only these settings differ.
 var ai = builder.Configuration.GetSection("Ai");
@@ -75,6 +75,13 @@ app.MapPost("/draft", async (Draft draft, HttpContext http, BillReader bills, As
     return problem ?? Results.Ok(await assistant.DraftAsync(http.User.Identity!.Name!, draft.BillId, data, stop));
 }).RequireAuthorization(Policies.User).RequireRateLimiting("PerPerson");
 
+// A note beside the summary. The amounts and what blocks the bill come from billing-app, so the screen is right without this note.
+app.MapPost("/note", async (Note note, HttpContext http, BillReader bills, Assistant assistant, CancellationToken stop) =>
+{
+    var (data, problem) = await bills.ReadAsync(note.BillId, http, stop);
+    return problem ?? Results.Ok(await assistant.NoteAsync(http.User.Identity!.Name!, note.BillId, note.AboutWriteOff, data, stop));
+}).RequireAuthorization(Policies.User).RequireRateLimiting("PerPerson");
+
 // The search on its own: for people who want to read the policy, and for measuring how good the search is.
 app.MapGet("/policies", async (string question, bool? rerank, Assistant assistant, CancellationToken stop) =>
     question is { Length: > 0 and <= 500 } ? Results.Ok(await assistant.FindAsync(question, rerank ?? false, stop)) : Results.BadRequest())
@@ -85,6 +92,8 @@ internal sealed record Ask(int? BillId, string? Question);
 
 internal sealed record Draft(int BillId);
 
+internal sealed record Note(int BillId, bool AboutWriteOff);
+
 /// <summary>Reads the data with the person's own token, so the assistant can never see more than the person.</summary>
 internal sealed class BillReader(IHttpClientFactory clients)
 {
@@ -94,7 +103,7 @@ internal sealed class BillReader(IHttpClientFactory clients)
         request.Headers.Authorization = AuthenticationHeaderValue.Parse(http.Request.Headers.Authorization.ToString());
         try
         {
-            using var response = await clients.CreateClient("billing-api").SendAsync(request, stop);
+            using var response = await clients.CreateClient("billing-app").SendAsync(request, stop);
             if (response.IsSuccessStatusCode)
             {
                 return (await response.Content.ReadAsStringAsync(stop), null);

@@ -9,7 +9,9 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 namespace Quillmere.Platform;
 
 /// <summary>Opens connections with the database user of this service.</summary>
-public sealed class Database(string connectionString)
+/// <param name="connectionString">The database.</param>
+/// <param name="person">Who asks, when the service works for people. The database then shows only the projects of that person.</param>
+public sealed class Database(string connectionString, Func<int?>? person = null)
 {
     public async Task<SqlConnection> OpenAsync(CancellationToken stop)
     {
@@ -17,6 +19,12 @@ public sealed class Database(string connectionString)
         try
         {
             await connection.OpenAsync(stop);
+            if (person?.Invoke() is { } userId)
+            {
+                // The pool clears this value before the connection is used again.
+                await connection.ExecuteAsync(new CommandDefinition("EXEC sys.sp_set_session_context N'UserId', @userId, @read_only = 1", new { userId }, cancellationToken: stop));
+            }
+
             return connection;
         }
         catch
@@ -63,11 +71,11 @@ public sealed class Database(string connectionString)
 
 public static class DatabaseSetup
 {
-    public static void AddDatabase(this WebApplicationBuilder builder)
+    public static void AddDatabase(this WebApplicationBuilder builder, Func<IServiceProvider, int?>? person = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
         var text = builder.Configuration.GetConnectionString("Billing") ?? throw new InvalidOperationException("ConnectionStrings:Billing is missing.");
-        builder.Services.AddSingleton(new Database(text));
+        builder.Services.AddSingleton(s => new Database(text, person is null ? null : () => person(s)));
         builder.Services.AddHealthChecks().AddCheck<DatabaseCheck>("database");
     }
 

@@ -22,33 +22,18 @@ x-check: &check
   start_period: 10s
 
 services:
-  web-bff:
+  billing-app:
     <<: *service
-    build: { context: ., target: service-with-web, args: { SERVICE: WebBff } }
-    command: [WebBff.dll]
-    environment: { <<: *settings, Services__billing-api: "http://billing-api:8080/", Services__agent-host: "http://agent-host:8080/" }
-    ports: ["127.0.0.1:${WEB_PORT:-5080}:8080"]
-    networks: [edge, app]
-    healthcheck: { <<: *check, test: [CMD, dotnet, WebBff.dll, --health] }
-
-  billing-api:
-    <<: *service
-    build: { context: ., target: service, args: { SERVICE: BillingApi } }
-    command: [BillingApi.dll]
+    build: { context: ., target: service-with-web, args: { SERVICE: BillingApp } }
+    command: [BillingApp.dll]
     environment:
       <<: *settings
-      ConnectionStrings__Billing: "Server=sql;Database=billing;User Id=billing_api;Password=${DB_BILLING_API};Encrypt=True;TrustServerCertificate=True"
-      Services__sync-worker: "http://sync-worker:8080/"
-      Services__rules-service: "http://rules-service:8080/"
-    networks: [app, data]
-    healthcheck: { <<: *check, test: [CMD, dotnet, BillingApi.dll, --health] }
-
-  rules-service:
-    <<: *service
-    build: { context: ., target: service, args: { SERVICE: RulesService } }
-    command: [RulesService.dll]
-    environment: *settings
-    healthcheck: { <<: *check, test: [CMD, dotnet, RulesService.dll, --health] }
+      ConnectionStrings__Billing: "Server=sql;Database=billing;User Id=billing_app;Password=${DB_BILLING_APP};Encrypt=True;TrustServerCertificate=True"
+      Services__sap-gateway-worker: "http://sap-gateway-worker:8080/"
+      Services__agent-host: "http://agent-host:8080/"
+    ports: ["127.0.0.1:${WEB_PORT:-5080}:8080"]
+    networks: [edge, app, data]
+    healthcheck: { <<: *check, test: [CMD, dotnet, BillingApp.dll, --health] }
 
   workflow-worker:
     <<: *service
@@ -61,17 +46,6 @@ services:
     networks: [data, workflow]
     healthcheck: { <<: *check, test: [CMD, dotnet, WorkflowWorker.dll, --health] }
 
-  sync-worker:
-    <<: *service
-    build: { context: ., target: service, args: { SERVICE: SyncWorker } }
-    command: [SyncWorker.dll]
-    environment:
-      <<: *settings
-      ConnectionStrings__Billing: "Server=sql;Database=billing;User Id=sync_worker;Password=${DB_SYNC_WORKER};Encrypt=True;TrustServerCertificate=True"
-      Sap__BaseUrl: ${SAP_URL:-http://sap:4004}
-    networks: [app, data, sap]
-    healthcheck: { <<: *check, test: [CMD, dotnet, SyncWorker.dll, --health] }
-
   sap-gateway-worker:
     <<: *service
     build: { context: ., target: service, args: { SERVICE: SapGatewayWorker } }
@@ -80,7 +54,7 @@ services:
       <<: *settings
       ConnectionStrings__Billing: "Server=sql;Database=billing;User Id=sap_gateway;Password=${DB_SAP_GATEWAY};Encrypt=True;TrustServerCertificate=True"
       Sap__BaseUrl: ${SAP_URL:-http://sap:4004}
-    networks: [data, sap]
+    networks: [app, data, sap]
     healthcheck: { <<: *check, test: [CMD, dotnet, SapGatewayWorker.dll, --health] }
 
   agent-host:
@@ -89,7 +63,7 @@ services:
     command: [AgentHost.dll]
     environment:
       <<: *settings
-      Services__billing-api: "http://billing-api:8080/"
+      Services__billing-app: "http://billing-app:8080/api/"
       Ai__BaseUrl: ${AI_URL_FROM_CONTAINER:-http://host.docker.internal:11434/v1}
       Ai__Model: ${AI_MODEL:-granite4.2:3b}
       Ai__EmbeddingModel: ${AI_EMBEDDING_MODEL:-qwen3-embedding:0.6b}
@@ -100,15 +74,27 @@ services:
     networks: [app, data, edge]
     healthcheck: { <<: *check, test: [CMD, dotnet, AgentHost.dll, --health] }
 
-  monitor-scheduler:
+  # The two jobs. Here they repeat their work. In Azure a schedule starts them with --once.
+  sap-sync:
     <<: *service
-    build: { context: ., target: service, args: { SERVICE: MonitorScheduler } }
-    command: [MonitorScheduler.dll]
+    build: { context: ., target: service, args: { SERVICE: SapSync } }
+    command: [SapSync.dll]
+    environment:
+      <<: *settings
+      ConnectionStrings__Billing: "Server=sql;Database=billing;User Id=sap_sync;Password=${DB_SAP_SYNC};Encrypt=True;TrustServerCertificate=True"
+      Sap__BaseUrl: ${SAP_URL:-http://sap:4004}
+    networks: [data, sap]
+    healthcheck: { <<: *check, test: [CMD, dotnet, SapSync.dll, --health] }
+
+  monitor:
+    <<: *service
+    build: { context: ., target: service, args: { SERVICE: Monitor } }
+    command: [Monitor.dll]
     environment:
       <<: *settings
       ConnectionStrings__Billing: "Server=sql;Database=billing;User Id=monitor;Password=${DB_MONITOR};Encrypt=True;TrustServerCertificate=True"
     networks: [data]
-    healthcheck: { <<: *check, test: [CMD, dotnet, MonitorScheduler.dll, --health] }
+    healthcheck: { <<: *check, test: [CMD, dotnet, Monitor.dll, --health] }
 
   # Everything below stands in for something that Azure or SAP provides.
   sql:

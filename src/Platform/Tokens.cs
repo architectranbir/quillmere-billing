@@ -139,8 +139,15 @@ public static class TokenSetup
         builder.Services.AddTransient<ServiceTokenHandler>();
         builder.Services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAssertion(_ => false).Build())
-            .AddPolicy(Policies.User, p => p.RequireAuthenticatedUser().RequireClaim(TokenClaims.Person).RequireAssertion(c => HasScope(c.User)))
+            .AddPolicy(Policies.User, p => p.RequirePerson())
             .AddPolicy(Policies.Service, p => p.RequireAuthenticatedUser().RequireClaim(TokenClaims.Role, TokenClaims.IsService).RequireAssertion(c => !c.User.HasClaim(x => x.Type == TokenClaims.Scope)));
+    }
+
+    /// <summary>A signed-in person who may use billing.</summary>
+    public static AuthorizationPolicyBuilder RequirePerson(this AuthorizationPolicyBuilder policy)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        return policy.RequireAuthenticatedUser().RequireClaim(TokenClaims.Person).RequireAssertion(c => HasScope(c.User));
     }
 
     /// <summary>A token of a person has a scope. A token of a service never has one, so neither can pass as the other.</summary>

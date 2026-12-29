@@ -6,12 +6,13 @@ A draft for the security review. The ten agent risks follow the OWASP Top 10 for
 
 | Threat | Control | Tested by |
 |---|---|---|
-| User opens a project of someone else | One access check for every path, based on SAP roles | Database test, API test |
+| User opens a project of someone else | One access check for every path, based on SAP roles. Behind it, row-level security: the database shows billing-app only the projects of the person who asks, and none when nobody is named | Database test, API test |
 | Access removed in SAP but not here yet | Check expires after 5 minutes. No fresh check, no access | Database test |
 | Preparer approves the own bill | Refused by the database | Database test |
 | Bill changes after approval | Approval is tied to a version and a fingerprint | Database test |
 | Bill is posted twice | One posting per version, our reference in SAP, lookup before repeat | Database test, simulator with a lost answer |
-| Audit log is changed | Updates and deletes are refused. Ledger tables are considered for Azure | Database test |
+| Audit log or a decision is changed | Both are append-only ledger tables, so even an administrator cannot change a row. Still missing in Azure: storing the proofs of the ledger outside the database | Database test |
+| Old personal detail stays in our copy | Person, grade and text of an entry are removed a set time after SAP no longer has it | Database test |
 | Secret in the code | `.env` ignored, secret scan, Key Vault in Azure | CI |
 
 ## Assistant
@@ -36,6 +37,7 @@ The controls and their tests are in [The assistant](assistant.md). This table sh
 | Threat | Control | Tested by |
 |---|---|---|
 | One service is taken over | Own database user with few rights, separate networks, no shell in the image, read-only disk, no extra rights | Database test for the rights |
+| Somebody calls the SAP gateway directly | It cannot be reached from outside, and it takes only tokens of services | Unit test |
 | Another site sends a request with the cookie of the user | Strict cookie and a required header | End-to-end test |
 | A package, an image or a setting has a known serious problem | The build stops | CI: NuGet audit, Trivy |
 | A build step is replaced by its author | Actions are fixed to one commit | CI |

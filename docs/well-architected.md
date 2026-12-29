@@ -1,6 +1,6 @@
 # Well-Architected check
 
-The five pillars of the Azure Well-Architected Framework, checked on 28 December 2026. **Built** means it runs and is tested here. **Prepared** means the Terraform is written but was never applied. **Missing** is missing.
+The five pillars of the Azure Well-Architected Framework, checked on 29 December 2026. **Built** means it runs and is tested here. **Prepared** means the Terraform is written but was never applied. **Missing** is missing.
 
 ## Reliability
 
@@ -19,7 +19,10 @@ The five pillars of the Azure Well-Architected Framework, checked on 28 December
 | Point | State |
 |---|---|
 | Access check on every address, from SAP roles, not older than 5 minutes | Built |
-| One database user for each service with few rights | Built |
+| One database user for each application and job with few rights | Built |
+| Row-level security behind the access check | Built |
+| Audit log and decisions in append-only ledger tables | Built. Storing the proofs outside the database is missing |
+| Old personal detail removed from our copy | Built. The time is an example |
 | Images without shell, read-only disk, no extra rights | Built |
 | Scans for secrets, packages, images and infrastructure in every pull request | Built |
 | One identity for each service, private endpoints, no passwords | Prepared |
@@ -34,6 +37,7 @@ The five pillars of the Azure Well-Architected Framework, checked on 28 December
 | No extra search service, cache or message bus | Built |
 | Questions about status and amounts answered without a model | Built |
 | Limit of questions for each person, tokens in the log | Built |
+| The two jobs cost only while they run | Prepared |
 | Test database pauses by itself, fewer copies outside production | Prepared |
 | Budget with warnings | Prepared |
 

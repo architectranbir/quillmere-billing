@@ -71,6 +71,46 @@ public sealed partial class Assistant(AIAgent agent, PolicySearch search, Databa
         }
     }
 
+    /// <summary>A note beside the summary of a bill or a write-off. The kind is Model only when there is a text that passed the check. Without it the summary stands on its own.</summary>
+    public async Task<AnswerView> NoteAsync(string signInName, int billId, bool aboutWriteOff, string data, CancellationToken stop)
+    {
+        var watch = Stopwatch.StartNew();
+        using var json = JsonDocument.Parse(data);
+        var points = aboutWriteOff ? Quick.Reasons(json.RootElement) : Quick.Points(json.RootElement);
+        if (points.Count == 0)
+        {
+            return new(string.Empty, "Data", []);
+        }
+
+        if (await SettingAsync("AssistantEnabled", stop) == 0)
+        {
+            return new(string.Empty, "Off", []);
+        }
+
+        var seen = JsonSerializer.Serialize(aboutWriteOff ? (object)new { reasons = points } : new { points });
+        List<PolicySection> policies = [];
+        AgentResponse? response = null;
+        try
+        {
+            policies = aboutWriteOff ? await SelectAsync("Which reasons does a write-off need?", false, stop) : [];
+            response = await agent.RunAsync(Answer.Message(seen, policies, aboutWriteOff ? Answer.WriteOffNote : Answer.BillNote), cancellationToken: stop);
+        }
+        catch (Exception e) when (ModelErrors.IsModelError(e, stop))
+        {
+            LogNoNote(log, e);
+        }
+
+        var note = response is null ? null : Answer.Note(seen, policies, response.Text, aboutWriteOff);
+        var kind = response is null ? "Failed" : note is null ? "HeldBack" : "Model";
+        await database.CallAsync("ops.LogAssistant", new
+        {
+            SignInName = signInName, BillId = (int?)billId, Outcome = kind, Model = (string?)model, Answer.PromptVersion,
+            Sources = policies.Count == 0 ? null : string.Join(' ', policies.Select(p => $"{p.Code}.{p.VersionNo}#{p.SectionId}")),
+            InputTokens = (int)(response?.Usage?.InputTokenCount ?? 0), OutputTokens = (int)(response?.Usage?.OutputTokenCount ?? 0), Milliseconds = (int)watch.ElapsedMilliseconds,
+        }, CancellationToken.None);
+        return new(note?.Text ?? string.Empty, kind, note is null ? [] : [.. Answer.SourcesOf(note, policies).Select(n => View(policies[n - 1], n - 1))]);
+    }
+
     /// <summary>A draft for the text on the bill. When the model is away or its text does not pass the check, a plain text from the data.</summary>
     public async Task<DraftView> DraftAsync(string signInName, int billId, string data, CancellationToken stop)
     {
@@ -145,6 +185,9 @@ public sealed partial class Assistant(AIAgent agent, PolicySearch search, Databa
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "No draft from the model. Using plain text")]
     private static partial void LogPlainText(ILogger logger, Exception e);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "No note from the model. The summary stands on its own")]
+    private static partial void LogNoNote(ILogger logger, Exception e);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Reranking failed. The search order stays")]
     private static partial void LogNoOrder(ILogger logger, Exception e);

@@ -1,6 +1,6 @@
 # Azure
 
-Terraform for one environment: network, firewall, private endpoints, database, vault, registry, AI model, workflow engine, alerts, budget, and the eight services with one identity each.
+Terraform for one environment: network, firewall, private endpoints, database, vault, registry, AI model, workflow engine, alerts, budget, the four applications and the two jobs with one identity each.
 
 **State:** checked by Terraform in CI, never applied. No Azure subscription is connected to this repository. Expect to correct details at the first `plan` and `apply`.
 
@@ -22,12 +22,12 @@ Run it from a machine inside the company network, because nothing here has a pub
 
 - Address `api://quillmere` and version 2 of the access tokens
 - Scope `Billing.Use` for people
-- App role `Service`, for applications only. Give it to the identity of `billing-api` and to nothing else
+- App role `Service`, for applications only. Give it to the identity of `billing-app` and to nothing else
 
 **App registration for the web**
 
 - Redirect address `https://<host name>/auth/callback`
 - Permission for `Billing.Use`
-- A federated credential for the identity of `web-bff`, with the audience `api://AzureADTokenExchange`. There is no client secret
+- A federated credential for the identity of `billing-app`, with the audience `api://AzureADTokenExchange`. There is no client secret
 
 People are found by their object ID in `sec.AppUser.SignInName`, not by their email address. Email addresses change and can be given to someone else.

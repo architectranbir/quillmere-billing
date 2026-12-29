@@ -20,14 +20,14 @@ locals {
     }
     monitor-is-silent = {
       severity = 1
-      text     = "monitor-scheduler sends nothing, so nobody would notice stuck work."
+      text     = "The job monitor sends nothing, so nobody would notice stuck work."
       query    = "AppMetrics | where Name == 'quillmere.alerts.open' | summarize Seen = count() | where Seen == 0"
       limit    = 0
     }
     errors = {
       severity = 2
       text     = "People see errors."
-      query    = "AppRequests | where AppRoleName == 'web-bff' and toint(ResultCode) >= 500"
+      query    = "AppRequests | where AppRoleName == 'billing-app' and toint(ResultCode) >= 500"
       limit    = 10
     }
   }

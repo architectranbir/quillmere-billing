@@ -35,11 +35,8 @@ public enum PostOutcome
 
 public sealed record PostResult(PostOutcome Outcome, string? Document = null, string? Message = null);
 
-/// <summary>
-/// The only place that knows the shape of the SAP interfaces. Addresses and field names are assumptions
-/// until they are compared with the real API description. Only this file changes then.
-/// </summary>
-public sealed class SapClient(HttpClient http)
+/// <summary>Reads from SAP. It cannot write, so a service that only gets this one can never change anything there.</summary>
+public sealed class SapReader(HttpClient http)
 {
     public async Task<IReadOnlyList<SapAssignment>> AssignmentsAsync(string partnerId, CancellationToken stop) =>
         await http.GetFromJsonAsync<List<SapAssignment>>($"assignments?partner={Uri.EscapeDataString(partnerId)}", stop) ?? [];
@@ -59,7 +56,14 @@ public sealed class SapClient(HttpClient http)
 
     public async Task<IReadOnlyList<SapProjectRef>> ProjectsAsync(DateTime? changedSince, CancellationToken stop) =>
         await http.GetFromJsonAsync<List<SapProjectRef>>(changedSince is { } t ? $"projects?changedSince={t:yyyy-MM-ddTHH:mm:ss.fffZ}" : "projects", stop) ?? [];
+}
 
+/// <summary>
+/// Looks up and posts documents. Together with the reader this is the only place that knows the shape of the SAP interfaces.
+/// Addresses and field names are assumptions until they are compared with the real API description. Only this file changes then.
+/// </summary>
+public sealed class SapClient(HttpClient http)
+{
     /// <summary>Looks for a bill by our reference. Null when SAP does not have it.</summary>
     public Task<string?> FindBillAsync(string reference, CancellationToken stop) => FindAsync("bills", reference, stop);
 
@@ -129,20 +133,30 @@ public sealed class SapClient(HttpClient http)
 
 public static class SapSetup
 {
-    /// <param name="builder">The service.</param>
-    /// <param name="readOnly">Reading is retried. The gateway decides for itself when to send a bill again.</param>
-    public static void AddSap(this WebApplicationBuilder builder, bool readOnly)
+    /// <summary>Reading does no harm, so it is tried again.</summary>
+    public static void AddSapReader(this WebApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        var address = builder.Configuration["Sap:BaseUrl"] ?? throw new InvalidOperationException("Sap:BaseUrl is missing.");
-        var client = builder.Services.AddHttpClient<SapClient>(c =>
+        var address = Address(builder);
+        builder.Services.AddHttpClient<SapReader>(c =>
         {
-            c.BaseAddress = new Uri(address.TrimEnd('/') + "/");
-            c.Timeout = TimeSpan.FromSeconds(readOnly ? 40 : 15);
-        });
-        if (readOnly)
-        {
-            client.AddStandardResilienceHandler(o => o.Retry.MaxRetryAttempts = 2);
-        }
+            c.BaseAddress = address;
+            c.Timeout = TimeSpan.FromSeconds(40);
+        }).AddStandardResilienceHandler(o => o.Retry.MaxRetryAttempts = 2);
+        builder.Services.AddScoped<ProjectSync>();
     }
+
+    /// <summary>Never tried again here. The gateway decides for itself when to send a bill again.</summary>
+    public static void AddSapWriter(this WebApplicationBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var address = Address(builder);
+        builder.Services.AddHttpClient<SapClient>(c =>
+        {
+            c.BaseAddress = address;
+            c.Timeout = TimeSpan.FromSeconds(15);
+        });
+    }
+
+    private static Uri Address(WebApplicationBuilder builder) => new((builder.Configuration["Sap:BaseUrl"] ?? throw new InvalidOperationException("Sap:BaseUrl is missing.")).TrimEnd('/') + "/");
 }

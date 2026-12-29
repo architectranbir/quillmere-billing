@@ -6,17 +6,21 @@ locals {
   is_prod = var.environment == "prod"
   tags    = merge(var.tags, { application = "quillmere-billing", environment = var.environment })
 
-  # One entry for each service: what it may reach decides its settings and rights.
+  # One entry for each application: what it may reach decides its settings and rights.
+  # billing-app keeps one copy in each zone. The gateway has few on purpose: SAP limits parallel calls.
   services = {
-    web-bff            = { dll = "WebBff", database = false, public = true, min = 2, max = 6 }
-    billing-api        = { dll = "BillingApi", database = true, public = false, min = 2, max = 10 }
-    rules-service      = { dll = "RulesService", database = false, public = false, min = 2, max = 6 }
-    agent-host         = { dll = "AgentHost", database = true, public = false, min = 1, max = 6 }
-    sync-worker        = { dll = "SyncWorker", database = true, public = false, min = 1, max = 3 }
-    workflow-worker    = { dll = "WorkflowWorker", database = true, public = false, min = 1, max = 2 }
-    sap-gateway-worker = { dll = "SapGatewayWorker", database = true, public = false, min = 1, max = 2 } # few on purpose: SAP limits parallel calls
-    monitor-scheduler  = { dll = "MonitorScheduler", database = true, public = false, min = 1, max = 1 }
+    billing-app        = { dll = "BillingApp", public = true, min = 3, max = 10 }
+    workflow-worker    = { dll = "WorkflowWorker", public = false, min = 1, max = 2 }
+    agent-host         = { dll = "AgentHost", public = false, min = 1, max = 6 }
+    sap-gateway-worker = { dll = "SapGatewayWorker", public = false, min = 1, max = 2 }
   }
+
+  # Jobs start on a schedule, do their work once and end. Times are in UTC. The setting SyncMinutes decides whether a run of sap-sync is due.
+  jobs = {
+    sap-sync = { dll = "SapSync", cron = "*/5 * * * *", timeout = 1800 }
+    monitor  = { dll = "Monitor", cron = "*/5 * * * *", timeout = 300 }
+  }
+  workloads = toset(concat(keys(local.services), keys(local.jobs)))
 }
 
 resource "azurerm_resource_group" "main" {
@@ -44,9 +48,9 @@ resource "azurerm_application_insights" "main" {
   tags                         = local.tags
 }
 
-# One identity for each service, so each gets only its own rights.
+# One identity for each application and job, so each gets only its own rights.
 resource "azurerm_user_assigned_identity" "service" {
-  for_each            = local.services
+  for_each            = local.workloads
   name                = "id-${local.name}-${each.key}"
   resource_group_name = azurerm_resource_group.main.name
   location            = var.location
@@ -54,7 +58,7 @@ resource "azurerm_user_assigned_identity" "service" {
 }
 
 resource "azurerm_role_assignment" "telemetry" {
-  for_each             = local.services
+  for_each             = local.workloads
   scope                = azurerm_application_insights.main.id
   role_definition_name = "Monitoring Metrics Publisher"
   principal_id         = azurerm_user_assigned_identity.service[each.key].principal_id
@@ -72,7 +76,7 @@ resource "azurerm_container_registry" "main" {
 }
 
 resource "azurerm_role_assignment" "pull" {
-  for_each             = local.services
+  for_each             = local.workloads
   scope                = azurerm_container_registry.main.id
   role_definition_name = "AcrPull"
   principal_id         = azurerm_user_assigned_identity.service[each.key].principal_id
@@ -95,7 +99,7 @@ resource "azurerm_key_vault" "main" {
   tags = local.tags
 }
 
-# All copies of web-bff read each other's session cookies: one key ring in storage, protected by a key in the vault.
+# All copies of billing-app read each other's session cookies: one key ring in storage, protected by a key in the vault.
 resource "azapi_resource" "cookie_key" {
   type      = "Microsoft.KeyVault/vaults/keys@2023-07-01"
   name      = "session-cookie"
@@ -121,18 +125,18 @@ resource "azurerm_storage_account" "keys" {
 }
 
 resource "azurerm_storage_container" "keys" {
-  name               = "web-bff"
+  name               = "billing-app"
   storage_account_id = azurerm_storage_account.keys.id
 }
 
 resource "azurerm_role_assignment" "key_ring" {
   scope                = azurerm_storage_container.keys.id
   role_definition_name = "Storage Blob Data Contributor"
-  principal_id         = azurerm_user_assigned_identity.service["web-bff"].principal_id
+  principal_id         = azurerm_user_assigned_identity.service["billing-app"].principal_id
 }
 
 resource "azurerm_role_assignment" "cookie_key" {
   scope                = azurerm_key_vault.main.id
   role_definition_name = "Key Vault Crypto User"
-  principal_id         = azurerm_user_assigned_identity.service["web-bff"].principal_id
+  principal_id         = azurerm_user_assigned_identity.service["billing-app"].principal_id
 }

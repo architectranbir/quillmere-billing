@@ -103,8 +103,8 @@ resource "azurerm_application_gateway" "main" {
     ssl_certificate_name           = "web"
   }
   backend_address_pool {
-    name  = "web-bff"
-    fqdns = [azurerm_container_app.service["web-bff"].ingress[0].fqdn]
+    name  = "billing-app"
+    fqdns = [azurerm_container_app.service["billing-app"].ingress[0].fqdn]
   }
   probe {
     name                                      = "ready"
@@ -116,7 +116,7 @@ resource "azurerm_application_gateway" "main" {
     pick_host_name_from_backend_http_settings = true
   }
   backend_http_settings {
-    name                                = "web-bff"
+    name                                = "billing-app"
     protocol                            = "Https"
     port                                = 443
     cookie_based_affinity               = "Disabled"
@@ -129,8 +129,8 @@ resource "azurerm_application_gateway" "main" {
     priority                   = 100
     rule_type                  = "Basic"
     http_listener_name         = "web"
-    backend_address_pool_name  = "web-bff"
-    backend_http_settings_name = "web-bff"
+    backend_address_pool_name  = "billing-app"
+    backend_http_settings_name = "billing-app"
   }
   depends_on = [azurerm_role_assignment.certificate, azurerm_private_endpoint.main, azurerm_subnet_network_security_group_association.gateway]
 }

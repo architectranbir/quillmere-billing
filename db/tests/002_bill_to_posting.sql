@@ -10,7 +10,7 @@ EXEC test.Fails N'003 A write-off without a reason is refused', 51007, @Sql;
 SET @Sql = CONCAT(N'DECLARE @v int; EXEC bill.SaveVersion ', @Bill, N', 0, 1, N''[{"entryId":"E-3001","bill":2400,"postpone":0,"writeOff":0}]'', @v OUTPUT;');
 EXEC test.Fails N'003 An entry of another project is refused', 51005, @Sql;
 SET @Sql = CONCAT(N'DECLARE @v int; EXEC bill.SaveVersion ', @Bill, N', 0, 2, N''[{"entryId":"E-1001","bill":1840,"postpone":0,"writeOff":0}]'', @v OUTPUT;');
-EXEC test.Fails N'003 Omar cannot save a bill of Maya''s project', 51003, @Sql;
+EXEC test.Fails N'003 Arjun cannot save a bill of Vikram''s project', 51003, @Sql;
 
 EXEC bill.SaveVersion @Bill, 0, 1, N'[{"entryId":"E-1001","bill":1840,"postpone":0,"writeOff":0},{"entryId":"E-1002","bill":6000,"postpone":600,"writeOff":0}]', @V OUTPUT;
 EXEC test.Same N'003 The first save makes version 1', N'1', @V;
@@ -26,7 +26,7 @@ EXEC bill.Submit @Bill, 1, 1, @Now;
 SELECT @Hash = ContentHash FROM bill.BillVersion WHERE BillId = @Bill AND VersionNo = 1;
 SET @H = CONVERT(nvarchar(70), @Hash, 1);
 SET @Sql = CONCAT(N'DECLARE @t datetime2(3) = SYSUTCDATETIME(); EXEC bill.Decide ', @Bill, N', 1, ', @H, N', 1, N''Approve'', NULL, @t;');
-EXEC test.Fails N'004.1 Maya is not an approver', 51003, @Sql;
+EXEC test.Fails N'004.1 Vikram is not an approver', 51003, @Sql;
 UPDATE sec.AppUser SET IsApprover = 1 WHERE UserId = 1;
 EXEC test.Fails N'004.1 The preparer cannot approve, even as an approver', 51015, @Sql;
 UPDATE sec.AppUser SET IsApprover = 0 WHERE UserId = 1;
