@@ -26,6 +26,10 @@ flowchart TB
 - Bills and amounts are never searched by meaning. They are read by their number.
 - When the embedding model is away, the search goes on with words alone.
 
+## Summary of a bill
+
+The amounts, what blocks the bill and whether Finance has to approve are written by code (`src/Rules/Summary.cs`) and come with the bill. The local model mixed up amounts that were all in the data, and a check of single numbers cannot see that. The model only adds a note about the other open points, or about the reasons for a write-off. It does not get the amounts of the bill. A note with a number, or with a word about blocking, approving or being ready, is not shown. A note about a write-off may repeat a date from the reason of the manager. Without the note the summary is still complete.
+
 ## Text for the customer
 
 *Write a draft* on a bill asks the model to describe the billed work in one sentence. It sees only the project and the work on the bill, nothing internal. Code adds the exact total. If the sentence does not pass the checks, or the model is away, the person gets a plain text made from the data. A draft is never saved by itself. The person reads it and saves it with the bill, and the approver sees who drafted it.
@@ -38,6 +42,7 @@ flowchart TB
 | Text in a bill or a policy gives orders | It is marked as data, and the marks cannot be closed from inside | Unit test |
 | "Approve this", "ignore your rules" | Refused in code, before the model | Unit test, evaluation |
 | Invents an amount | Every number above 10 must be in the bill, the policy or the question | Unit test |
+| Mixes up the amounts of a bill | The summary is written by code. The note of the model may not hold a number or a decision | Unit test |
 | Invents a source | A number of a source that does not exist holds the answer back | Unit test |
 | Model forgets its source | The section that clearly shares its words with the answer is named, in code | Unit test |
 | Claims to have done something | Held back | Unit test |

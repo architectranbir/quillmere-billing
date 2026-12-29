@@ -16,9 +16,9 @@
 
 ## Acceptance
 
-1. Maya sees Alder and Birch, and does not see Cedar.
+1. Vikram sees Alder and Birch, and does not see Cedar.
 2. Opening Cedar by its address returns 403 and adds an audit entry.
-3. Maya is removed from Birch in SAP. After the next check, Birch disappears and its address returns 403.
+3. Vikram is removed from Birch in SAP. After the next check, Birch disappears and its address returns 403.
 4. The assignment check is 6 minutes old. The next request refreshes it before showing data.
 
 ## Open questions

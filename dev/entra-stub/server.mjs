@@ -8,7 +8,7 @@ const outside = process.env.PUBLIC_URL ?? 'http://localhost:4015';
 const app = { id: 'quillmere-web', redirect: process.env.REDIRECT_URL ?? 'http://localhost:5080/auth/callback' };
 const issuer = 'http://entra.test/v2.0';
 const exchange = 'api://AzureADTokenExchange';
-const people = { maya: 'maya@example.test', omar: 'omar@example.test', grace: 'grace@example.test', stranger: 'stranger@example.test' };
+const people = { vikram: 'vikram@example.test', arjun: 'arjun@example.test', kavita: 'kavita@example.test', stranger: 'stranger@example.test' };
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const state = { seconds: 3600, refreshes: 0, blocked: [], codes: new Map(), refresh: new Map() };
 
@@ -22,7 +22,7 @@ const isOurs = (jwt) => {
   const [head, body, signature] = (jwt ?? '').split('.');
   if (!signature || !verify('sha256', Buffer.from(`${head}.${body}`), publicKey, Buffer.from(signature, 'base64url'))) return false;
   const claims = JSON.parse(Buffer.from(body, 'base64url'));
-  return claims.aud === exchange && claims.sub === 'id-web-bff' && claims.exp > now();
+  return claims.aud === exchange && claims.sub === 'id-billing-app' && claims.exp > now();
 };
 const forPerson = (oid) => {
   const refresh_token = randomUUID();

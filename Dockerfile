@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# One file for all eight services. The image starts with the name of the service, for example: BillingApi.dll
+# One file for all services and jobs. The image starts with the name of the service, for example: BillingApp.dll
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /repo
 COPY global.json Directory.*.props Quillmere.slnx ./
@@ -8,7 +8,7 @@ COPY knowledge knowledge
 COPY tests/UnitTests tests/UnitTests
 RUN dotnet restore Quillmere.slnx \
  && dotnet run --project tests/UnitTests -c Release \
- && for s in WebBff BillingApi RulesService WorkflowWorker SyncWorker SapGatewayWorker AgentHost MonitorScheduler; do \
+ && for s in BillingApp WorkflowWorker AgentHost SapGatewayWorker SapSync Monitor; do \
       dotnet publish src/$s/$s.csproj -c Release --no-restore -p:UseAppHost=false -o /out/$s || exit 1; done
 
 FROM node:24-alpine AS web

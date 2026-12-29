@@ -57,6 +57,14 @@ public static partial class Quick
         return null;
     }
 
+    /// <summary>The open points a note may explain. What blocks the bill and who approves it is already on the screen, written by code.</summary>
+    public static IReadOnlyList<string> Points(JsonElement bill) =>
+        [.. bill.GetProperty("findings").EnumerateArray().Where(f => Text(f, "severity") != "Block" && Text(f, "rule") is not ("T01" or "T03")).Select(f => Text(f, "message")).Distinct().Take(6)];
+
+    /// <summary>The work that is written off, with the reason. Without amounts.</summary>
+    public static IReadOnlyList<string> Reasons(JsonElement bill) =>
+        [.. bill.GetProperty("lines").EnumerateArray().Where(l => l.GetProperty("writeOff").GetDecimal() > 0).Select(l => $"{Text(l, "text")}: {Text(l, "reason")}").Distinct().Take(8)];
+
     public static string Total(JsonElement bill) => Money(bill.GetProperty("totalToBill").GetDecimal(), Text(bill, "currency"));
 
     /// <summary>The project and the kinds of work that are billed now. Postponed and written-off work is left out.</summary>

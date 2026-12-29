@@ -7,7 +7,7 @@ const meaning: Record<string, [string, string]> = {
   PostingNeedsPerson: ['Bill without a clear answer from SAP', 'Look for the reference in SAP, then try again. The bill is only sent when SAP does not have it.'],
   AccrualNeedsPerson: ['Accrual without a clear answer from SAP', 'Look for the reference in SAP, then try again. The accrual is only sent when SAP does not have it.'],
   PostingIsLate: ['Bill is late', 'It is tried again by itself. Check that SAP can be reached.'],
-  SyncIsLate: ['Data from SAP is late', 'Check that SAP can be reached and that sync-worker runs.'],
+  SyncIsLate: ['Data from SAP is late', 'Check that SAP can be reached and that sap-sync runs.'],
   ProjectLoadIsLate: ['Project takes too long to load', 'Check that SAP can be reached and that the project exists.'],
 };
 

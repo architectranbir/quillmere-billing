@@ -15,7 +15,7 @@
 
 ## Keep as it is
 
-- The eight services and their database rights
+- The four applications, the two jobs and their database rights
 - Approval and posting: version, fingerprint, one posting for each version, lookup before repeat
 - The access check, and that every answer goes through it
 - The tests
@@ -25,9 +25,9 @@
 | What | Where | Why |
 |---|---|---|
 | SAP addresses and field names | `src/Sap`, and `sap.ApplyProject` if the data differs | The ones here are our own |
-| Which SAP roles give access | `src/SyncWorker` and `specs/001` | Assumed: Manager only |
+| Which SAP roles give access | `src/Sap/ProjectSync.cs`, `dev/sap-stub` and `specs/001` | Assumed: Manager only |
 | Sign-in | The settings `Auth__*` | Entra ID is built. The two app registrations are described in [`infra/README.md`](../infra/README.md) |
-| Rules and limits | `src/RulesService`, `ref.Setting`, `ref.RateCap`, `ref.WriteOffLimit` | Values here are examples. See the end of `docs/billing-rules.md` |
+| Rules and limits | `src/Rules`, `ref.Setting`, `ref.RateCap`, `ref.WriteOffLimit` | Values here are examples. See the end of `docs/billing-rules.md` |
 | Policies | `knowledge` | Ours are invented. Use the approved ones of the client |
 | Texts and look | `web/src`, colours at the top of `style.css` | Client design |
 | AI model | Settings `Ai__*` | Address and model come from configuration. In Azure it signs in with its managed identity |
@@ -35,6 +35,8 @@
 ## Still missing for production
 
 - The first real run in Azure. Sign-in is tested against a stand-in, Terraform is only checked. The database with managed identity, the shared cookie keys, telemetry and the AI model with managed identity were never run
+- The name of the person in SAP. See [decision 7](decisions/0007-identity-to-sap.md)
+- Storing the proofs of the ledger outside the database
 - Pipelines that release to each environment with an approval
 - Reminders as messages. Today they are only saved. It needs the mail or chat service of the client
 - Load test, penetration test, and restore test

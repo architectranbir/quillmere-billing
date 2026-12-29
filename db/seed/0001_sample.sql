@@ -5,9 +5,9 @@ INSERT ref.Setting (Code, ValidFrom, Value, Owner) VALUES
  (N'WriteOffApprovalLimit', '2026-01-01', 10000, N'Finance');
 
 INSERT sec.AppUser (SignInName, DisplayName, SapPartnerId, IsApprover) VALUES
- (N'maya@example.test', N'Maya Lindqvist', N'9100000001', 0),
- (N'omar@example.test', N'Omar Reyes', N'9100000002', 0),
- (N'grace@example.test', N'Grace Okafor', N'9100000003', 1);
+ (N'vikram@example.test', N'Vikram Malhotra', N'9100000001', 0),
+ (N'arjun@example.test', N'Arjun Mehta', N'9100000002', 0),
+ (N'kavita@example.test', N'Kavita Rao', N'9100000003', 1);
 
 DECLARE @Now datetime2(3) = SYSUTCDATETIME();
 INSERT sap.Project (ProjectId, ProjectName, Stage, Category, Currency, StartDate, EndDate, CustomerId, CustomerName, ProfitCentre, UsesProjectBilling, PurchaseOrder, SapChangedOn, SyncedAt) VALUES

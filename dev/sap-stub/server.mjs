@@ -13,6 +13,7 @@ const start = () => ({
     9100000001: ['ALDER-01', 'BIRCH-01', 'DOGWOOD-01'],
     9100000002: ['CEDAR-01', 'ELDER-01', 'FIR-01'],
     9100000003: [],
+    9100000006: ['CEDAR-01', 'FIR-01'],
   },
   projects: {
     'ALDER-01': project('ALDER-01', 'Alder annual review', '71000001', 'Alder Foods Ltd', 'PO-5501', 'Annual review fee', null, [['9200000001', 40]], [

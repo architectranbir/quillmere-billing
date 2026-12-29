@@ -41,7 +41,9 @@ make_env() { # keeps every value that is already there
 
 make_users() { # one database user for each service, with only the rights of its role
   local pair name role password
-  { for pair in billing_api:DB_BILLING_API sync_worker:DB_SYNC_WORKER sap_gateway:DB_SAP_GATEWAY workflow_worker:DB_WORKFLOW_WORKER monitor:DB_MONITOR agent_host:DB_AGENT_HOST; do
+  { # Users of services that no longer exist
+    echo "DROP USER IF EXISTS [billing_api]; DROP USER IF EXISTS [sync_worker];"; echo "GO"
+    for pair in billing_app:DB_BILLING_APP sap_sync:DB_SAP_SYNC sap_gateway:DB_SAP_GATEWAY workflow_worker:DB_WORKFLOW_WORKER monitor:DB_MONITOR agent_host:DB_AGENT_HOST; do
       name=${pair%%:*}; role="svc_$name"; password=$(value "${pair#*:}")
       echo "IF USER_ID('$name') IS NULL CREATE USER [$name] WITH PASSWORD = '$password'; ELSE ALTER USER [$name] WITH PASSWORD = '$password';"
       echo "GO"
@@ -154,6 +156,9 @@ e2e() { # the whole flow through the real screens, against the running services
   [ -f .env ] || fail "Start everything first with ./dev.sh up"
   command -v node >/dev/null || fail "Node.js is not installed."
   local web sap; web="http://localhost:$(value WEB_PORT)"; sap="http://localhost:$(value SAP_PORT)"
+  # One step checks the message for a model that is away. It can only run where there is no model, as in the pipeline.
+  local models; models=$(curl -fsS --max-time 5 "$(value AI_BASE_URL)/models" 2>/dev/null || true)
+  if [[ "$models" == *"\"$(value AI_MODEL)\""* ]]; then export HAS_MODEL=1; echo "The AI model is running, so the step for a model that is away is left out."; fi
   (cd tests/e2e && npm ci --silent && npx playwright install chromium && WEB_URL=$web SAP_URL=$sap npx playwright test "${1:-flow}")
 }
 

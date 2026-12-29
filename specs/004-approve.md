@@ -7,7 +7,7 @@
 ## Rules
 
 - Finance approves only when a bill crosses a limit, see [010](010-approval-by-limit.md).
-- The choices are approve, return for change and reject. Return and reject need a comment.
+- The screen offers approve and reject. Reject sends the bill back to the manager to change it, and needs a reason of at least 10 characters. In the interface between the services this is `Return`. Closing a bill for good (`Reject` there) has no button.
 - The person who prepared the bill cannot approve it.
 - Approval is tied to the version and to a fingerprint of its content. Any change needs a new approval.
 - Approval and the posting instruction are saved together, or not at all.

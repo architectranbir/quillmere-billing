@@ -10,6 +10,7 @@
 - Every posting carries our reference. The service looks for it in SAP before posting and after any lost answer.
 - Known temporary errors are retried with growing pauses.
 - An unknown outcome is never retried blindly. If the lookup cannot settle it, a person decides.
+- Before a bill counts as posted, the project is read from SAP again. What is billed is then no longer open, and nobody can start a second bill for it.
 
 ## Acceptance
 

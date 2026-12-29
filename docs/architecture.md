@@ -2,16 +2,19 @@
 
 The code and container images are the same on a laptop and in Azure. Only configuration changes.
 
-| Service | Job | Laptop | Azure |
+| Application | Work | Laptop | Azure |
 |---|---|---|---|
-| web-bff | Screens and sign-in session | Container | Container Apps |
-| billing-api | Projects, bills, approvals | Container | Container Apps |
-| rules-service | Versioned billing rules | Container | Container Apps |
+| billing-app | Screens, sign-in session, API for projects, bills and approvals, and the versioned billing rules | Container | Container Apps, the only one people can reach |
 | workflow-worker | Bill lifecycle and waiting for approval | Container | Container Apps |
-| sync-worker | Reads from SAP | Container | Container Apps |
-| sap-gateway-worker | The only writer to SAP | Container | Container Apps |
 | agent-host | Assistant and policy search, read only | Container | Container Apps |
-| monitor-scheduler | Opens an alert when work is stuck | Container | Container Apps |
+| sap-gateway-worker | The only writer to SAP. Also reads one project or the assignments of one person live, when billing-app asks | Container | Container Apps |
+
+| Job | Work | Laptop | Azure |
+|---|---|---|---|
+| sap-sync | Refreshes our copy of SAP and removes detail that is no longer needed | Container that repeats its work | Container Apps job, started by a schedule |
+| monitor | Opens an alert when work is stuck | Container that repeats its work | Container Apps job, started by a schedule |
+
+The reasons are in [decision 6](decisions/0006-four-applications-two-jobs.md).
 
 | Dependency | Laptop | Azure |
 |---|---|---|
@@ -25,22 +28,30 @@ The code and container images are the same on a laptop and in Azure. Only config
 
 ## Rights
 
-| Service | Database | Reaches |
+| Application or job | Database | Reaches |
 |---|---|---|
-| web-bff | None | billing-api, agent-host |
-| billing-api | Reads, and changes bills only through procedures | sync-worker, rules-service |
-| rules-service | None | Nothing |
+| billing-app | Reads only the projects of the person who asks, and changes bills only through procedures | sap-gateway-worker, agent-host |
 | workflow-worker | Reads bills, writes reminders | Workflow engine |
-| sync-worker | Writes the copy of SAP and the assignments. Cannot read bills | SAP, reading |
-| sap-gateway-worker | Takes and finishes postings and accruals, reads bills | SAP, reading and writing |
-| agent-host | Searches policies and writes its log. Reads bills only through billing-api, with the token of the person | AI model |
-| monitor-scheduler | Reads work queues, writes alerts | Nothing |
+| agent-host | Searches policies and writes its log. Reads bills only through billing-app, with the token of the person | billing-app, AI model |
+| sap-gateway-worker | Takes and finishes postings and accruals, reads bills, saves a live read. Takes calls from other services only, never from people | SAP, reading and writing |
+| sap-sync | Writes the copy of SAP. Cannot read bills and cannot change who sees a project | SAP, reading only |
+| monitor | Reads work queues, writes alerts | Nothing |
 
-Migration `0003` holds these rights as roles. In Azure the same roles go to managed identities instead of passwords.
+The migrations hold these rights as roles, last changed in `0008`. In Azure the same roles go to managed identities instead of passwords.
+
+## Data
+
+| Data | Where it is kept | Protection |
+|---|---|---|
+| Projects, entries, rates | Copy of SAP, only for projects somebody works on | Row-level security. Person, grade and text of an entry are removed some time after SAP no longer has it |
+| Bills, versions, notes | Azure SQL | Saved versions never change |
+| Decisions and audit log | Append-only ledger tables | Nobody can change a row, and SQL can prove it |
+| Invoices | SAP | We keep the number |
 
 ## Known differences
 
 - The workflow emulator keeps its state in memory. After a restart, work resumes from the bill status and outbox in the database. This is also our recovery design in Azure.
 - The local model is much smaller than the production model. Passing locally does not prove answer quality in production.
 - The stand-in is not SAP. Its addresses and field names are our own and must be compared with the real API description. Only `src/Sap` changes then.
+- The two jobs repeat their work on a laptop. In Azure each run starts, works once and ends (`--once`).
 - A laptop cannot test private networking, firewalls, the real Entra ID or high availability.

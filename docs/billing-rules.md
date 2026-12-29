@@ -1,6 +1,6 @@
 # Billing rules
 
-The rules are code in `src/RulesService/BillRules.cs`. The limits are rows in the database that Finance owns, each with a start date. A change of a limit needs no release.
+The rules are code in `src/Rules/BillRules.cs`. The limits are rows in the database that Finance owns, each with a start date. A change of a limit needs no release.
 
 - **Block:** stops the bill. The only way on is to fix the data in SAP.
 - **Confirm:** a person has to agree. The name, the time and the version are kept. When the fact behind it changes, the confirmation no longer counts.

@@ -1,13 +1,13 @@
 import { Sparkles } from 'lucide-react';
 import { day, money, type Money, type Pending } from './api';
+import { brand } from './brand';
 
 /** Where the open amount goes, as one bar. */
-export function Split({ parts, currency }: { parts: [string, string, number][]; currency: string }) {
-  const total = parts.reduce((sum, [, , n]) => sum + n, 0);
+export function Split({ parts, open, currency }: { parts: [string, string, number][]; open: number; currency: string }) {
   return (
     <div className="split">
       <div className="track" aria-hidden="true">{parts.map(([key, , n]) => n > 0 && <i key={key} className={key} style={{ flexGrow: n }} />)}</div>
-      <ul>{parts.map(([key, label, n]) => <li key={key}><i className={key} aria-hidden="true" />{label} <b>{money(n, currency)}</b> <span className="muted">{total ? Math.round((n / total) * 100) : 0}%</span></li>)}</ul>
+      <dl><div><dt>To Bill</dt><dd>{money(open, currency)}</dd></div>{parts.map(([key, label, n]) => <div key={key}><dt><i className={key} aria-hidden="true" />{label}</dt><dd className={key}>{key === 'writeOff' && n > 0 && '–'}{money(n, currency)}</dd></div>)}</dl>
     </div>
   );
 }
@@ -86,15 +86,16 @@ export function NotBooked({ items, currency, canAdd, busy, add }: { items: Pendi
   );
 }
 
-type TextProps = { value: string; set: (text: string) => void; draft: () => void; canEdit: boolean; busy: boolean; byAi: boolean };
+type TextProps = { value: string; set: (text: string) => void; save: () => void; changed: boolean; draft: () => void; canEdit: boolean; busy: boolean; byAi: boolean };
 
 /** The text the customer reads. A draft never counts until a person has read and saved it. */
-export function BillText({ value, set, draft, canEdit, busy, byAi }: TextProps) {
+export function BillText({ value, set, save, changed, draft, canEdit, busy, byAi }: TextProps) {
   return (
     <section className="card part" aria-labelledby="bill-text">
-      <div className="between"><h2 id="bill-text">Text for the customer</h2>{canEdit && <button className="ai" disabled={busy} onClick={draft}><Sparkles size={14} aria-hidden="true" />Write a draft</button>}</div>
-      {canEdit ? <textarea aria-labelledby="bill-text" rows={4} maxLength={1000} value={value} onChange={(e) => set(e.target.value)} /> : <p>{value || <span className="none">No text</span>}</p>}
-      {byAi && <p className="muted">Drafted by the assistant. {canEdit ? 'Read it before you save.' : 'Read and saved by the preparer.'}</p>}
+      <div className="between"><h2 id="bill-text">Bill narrative</h2>{canEdit && <button className="ai" disabled={busy} onClick={draft}><Sparkles size={14} aria-hidden="true" />Draft with {brand.name}</button>}</div>
+      {canEdit ? <textarea aria-labelledby="bill-text" rows={5} maxLength={1000} value={value} onChange={(e) => set(e.target.value)} /> : <p>{value || <span className="none">No text</span>}</p>}
+      {canEdit && <div className="between"><small>{changed ? 'Not saved yet.' : 'The customer reads this text on the bill.'}</small><button className="second" disabled={busy || !changed} onClick={save}>Save Narrative</button></div>}
+      {byAi && <p className="muted">{brand.name} wrote this draft. {canEdit ? 'Read it before you save.' : 'Read and saved by the preparer.'}</p>}
     </section>
   );
 }

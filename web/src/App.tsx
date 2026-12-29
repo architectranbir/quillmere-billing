@@ -1,9 +1,11 @@
-import { Sparkles } from 'lucide-react';
+import { Sparkle } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, get, post, type Me, type TestUser } from './api';
+import { ApiError, get, post, type Me, type Project, type TestUser } from './api';
 import { Approvals } from './Approvals';
 import { Assistant, type Context } from './Assistant';
 import { BillPage } from './BillPage';
+import { brand } from './brand';
+import { Notifications, Profile } from './Header';
 import { Queue } from './Queue';
 import { Support } from './Support';
 import { initials, Loading, Logo, Message } from './ui';
@@ -23,12 +25,12 @@ export function App() {
   const [problem, setProblem] = useState<string>();
   const [address, go] = useAddress();
   const [asking, setAsking] = useState(false);
-  const [first, setFirst] = useState<{ question: string; billId?: number }>();
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [find, setFind] = useState<string>();
   const [context, setContext] = useState<Context>({ title: 'Billing queue' });
 
   const load = useCallback(() => get<Me>('/api/me').then(setMe, (e: ApiError) => (e.status === 401 ? setMe(null) : setProblem(e.message))), []);
   useEffect(() => { void load(); }, [load]);
-  const ask = useCallback((question?: string) => { setFirst(question ? { question, billId: context.billId } : undefined); setAsking(true); }, [context.billId]);
 
   // With company sign-in, the person is signed out there too.
   const signOut = () => post<{ next: string | null }>('/auth/sign-out').then(({ next }) => { if (next) location.assign(next); else { go('/'); setAsking(false); setProblem(undefined); setMe(null); } });
@@ -37,28 +39,28 @@ export function App() {
   if (me === null) return <SignIn done={load} />;
 
   const bill = /^\/bills\/(\d+)$/.exec(address)?.[1];
-  const approvals = !bill && (address === '/approvals' || (address === '/' && me.isApprover));
+  const approvals = !bill && me.isApprover;
+  const role = me.isApprover ? 'Finance Business Partner' : me.isSupport ? 'Support' : 'Engagement Manager';
+  const queue = !bill && !approvals && !me.isSupport;
+  const leave = (to: string) => { setAsking(false); setFind(undefined); go(to); };
   return (
-    <div className={asking ? 'app asking' : 'app'}>
-      <header className="top">
-        <div className="brand"><Logo /><span className="line" /><strong>QUILLMERE</strong><span className="where">{approvals ? 'Approvals' : 'Billing workbench'}</span></div>
-        <nav aria-label="Main">
-          {me.isSupport ? <button className="link" aria-current="page" onClick={() => go('/')}>Stuck work</button> : me.isApprover
-            ? <button className="link" aria-current={approvals ? 'page' : undefined} onClick={() => go('/approvals')}>Approvals</button>
-            : <button className="link" aria-current={address === '/' ? 'page' : undefined} onClick={() => go('/')}>Billing queue</button>}
-        </nav>
-        <button className="ask" aria-expanded={asking} onClick={() => (asking ? setAsking(false) : ask())}><span><Sparkles size={15} aria-hidden="true" /></span>Ask Quillmere</button>
-        <div className="who"><strong>{me.displayName}</strong><span>{me.isApprover ? 'Finance partner' : me.isSupport ? 'Support' : 'Engagement manager'}</span></div>
-        <span className="avatar" aria-hidden="true">{initials(me.displayName)}</span>
-        <button className="link" onClick={signOut}>Sign out</button>
+    <div className={`app ${asking ? 'asking' : ''} ${bill && !me.isApprover ? 'review' : ''}`}>
+      <header className={bill ? 'top inner' : 'top'}>
+        {bill ? <div id="crumbs" className="crumbs" /> : <Brand where={approvals ? 'Write-off approvals' : me.isSupport ? 'Stuck work' : 'Billing workbench'} />}
+        {queue && <Notifications person={me.userId} projects={projects} show={(p) => setFind(p.projectName ?? p.projectId)} />}
+        <button className="ask" aria-expanded={asking} onClick={() => setAsking(!asking)}><span><Sparkle size={15} fill="currentColor" aria-hidden="true" /></span>Ask {brand.name}</button>
+        {!bill && <div className="who"><strong>{me.displayName}</strong><span>{role}</span></div>}
+        <Profile me={me} role={role} signOut={signOut} switched={() => { setProjects([]); leave('/'); return load(); }} />
       </header>
-      {me.isSupport ? <Support setContext={setContext} /> : bill ? <BillPage key={bill} id={Number(bill)} go={go} ask={ask} setContext={setContext} home={me.isApprover ? ['/approvals', 'Approvals'] : ['/', 'Billing queue']} />
-        : approvals ? <Approvals go={go} setContext={setContext} /> : <Queue go={go} setContext={setContext} />}
+      {me.isSupport ? <Support setContext={setContext} /> : bill ? <BillPage key={bill} id={Number(bill)} go={leave} setContext={setContext} approver={me.isApprover} />
+        : approvals ? <Approvals go={leave} setContext={setContext} /> : <Queue key={me.userId} go={leave} setContext={setContext} loaded={setProjects} find={find} />}
       {/* A talk belongs to one bill. On another bill it starts again. */}
-      {asking && <Assistant key={context.billId ?? 'lists'} context={context} first={first?.billId === context.billId ? first?.question : undefined} close={() => setAsking(false)} />}
+      {asking && <Assistant key={context.billId ?? 'lists'} context={context} close={() => setAsking(false)} />}
     </div>
   );
 }
+
+const Brand = ({ where }: { where: string }) => <div className="brand"><Logo /><span className="line" /><strong>{brand.name.toUpperCase()}</strong><span className="where">{where}</span></div>;
 
 function SignIn({ done }: { done: () => Promise<void> }) {
   const [users, setUsers] = useState<TestUser[] | null>([]);
@@ -68,7 +70,7 @@ function SignIn({ done }: { done: () => Promise<void> }) {
   const signIn = (signInName: string) => { setBusy(true); post('/auth/sign-in', { signInName }).then(done).catch((e: ApiError) => { setProblem(e.message); setBusy(false); }); };
   return (
     <>
-      <header className="top"><div className="brand"><Logo /><span className="line" /><strong>QUILLMERE</strong><span className="where">Billing workbench</span></div></header>
+      <header className="top"><Brand where="Billing workbench" /></header>
       <main className="signin">
         <h1>Sign in</h1>
         <p className="lead">Prepare, check and approve project bills before they go to SAP.</p>

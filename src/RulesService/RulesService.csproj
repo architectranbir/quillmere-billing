@@ -1,6 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
-  <ItemGroup>
-    <ProjectReference Include="../Platform/Platform.csproj" />
-    <ProjectReference Include="../RulesContract/RulesContract.csproj" />
-  </ItemGroup>
-</Project>

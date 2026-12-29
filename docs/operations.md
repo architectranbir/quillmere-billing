@@ -5,10 +5,11 @@
 | Question | Where |
 |---|---|
 | Does everything run? | `docker compose ps`. Every service shows *healthy* |
-| What does a service say? | `docker compose logs billing-api` |
+| What does a service say? | `docker compose logs billing-app` |
 | What waits for approval? | http://localhost:8082, the workflow dashboard |
-| Is something stuck? | Sign in as support (**Nia**), or table `ops.Alert`, rows without `ClosedAt` |
+| Is something stuck? | Sign in as support (**Rohit**), or table `ops.Alert`, rows without `ClosedAt` |
 | Who did what on a bill? | *Audit log* on the bill, or `ops.AuditLog` |
+| Was the audit log changed? | `EXEC sys.sp_verify_database_ledger` with a saved digest. Make one with `EXEC sys.sp_generate_database_ledger_digest` |
 
 ## When something is wrong
 
@@ -18,7 +19,7 @@
 
 **`PostingNeedsPerson`: ten tries without a clear answer.** Look in SAP for our reference, for example `QB-1000-2`. Then press *Try again* on the support screen. The service looks for the reference first. When the bill is there, it only takes over the number. When it is not, it sends the bill. **`AccrualNeedsPerson`** is the same for an accrual, with a reference like `QA-7`.
 
-**`ProjectLoadIsLate`: somebody waits for a project.** Usually the project does not exist in SAP or SAP is slow. Look at the log of `sync-worker`.
+**`ProjectLoadIsLate`: somebody waits for a project.** Usually the project does not exist in SAP or SAP is slow. Look at the log of `sap-gateway-worker`.
 
 **The assistant gives bad answers.** Switch it off first, then look for the cause:
 

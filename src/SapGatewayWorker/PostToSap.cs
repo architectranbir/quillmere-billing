@@ -1,4 +1,5 @@
 using Microsoft.Data.SqlClient;
+using Polly;
 using Quillmere.Platform;
 using Quillmere.Sap;
 
@@ -34,6 +35,8 @@ public abstract partial class PostToSap<TJob>(IServiceScopeFactory scopes, Datab
 
     protected abstract Task<PostResult> PostAsync(SapClient sap, TJob job, CancellationToken stop);
 
+    protected virtual Task BeforeFinishAsync(ProjectSync sync, TJob job, CancellationToken stop) => Task.CompletedTask;
+
     protected abstract Task FinishAsync(TJob job, string workerName, string outcome, PostResult result, CancellationToken stop);
 
     protected override async Task<bool> RunOnceAsync(CancellationToken stop)
@@ -50,6 +53,19 @@ public abstract partial class PostToSap<TJob>(IServiceScopeFactory scopes, Datab
         // When SAP cannot settle it after many tries, a person decides. We never guess.
         var outcome = result.Outcome == PostOutcome.Unknown && job.Attempts >= TriesBeforePerson ? "Person" : result.Outcome.ToString();
         LogResult(log, job.OurReference, outcome, job.Attempts);
+        if (result.Outcome == PostOutcome.Posted)
+        {
+            try
+            {
+                await BeforeFinishAsync(scope.ServiceProvider.GetRequiredService<ProjectSync>(), job, stop);
+            }
+            catch (Exception e) when (e is HttpRequestException or ExecutionRejectedException or SqlException || (e is TaskCanceledException && !stop.IsCancellationRequested))
+            {
+                // The bill is in SAP, and that counts. The next scheduled read brings our copy up to date.
+                LogOldCopy(log, job.OurReference, e);
+            }
+        }
+
         try
         {
             await FinishAsync(job, worker, outcome, result, stop);
@@ -83,6 +99,9 @@ public abstract partial class PostToSap<TJob>(IServiceScopeFactory scopes, Datab
     [LoggerMessage(Level = LogLevel.Information, Message = "Posting {Reference}: {Outcome} at try {Attempt}")]
     private static partial void LogResult(ILogger logger, string reference, string outcome, int attempt);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Reference} is posted, but the project could not be read again")]
+    private static partial void LogOldCopy(ILogger logger, string reference, Exception e);
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Another worker has taken over {Reference}")]
     private static partial void LogTakenOver(ILogger logger, string reference);
 }
@@ -102,6 +121,15 @@ public sealed class PostBills(IServiceScopeFactory scopes, Database database, IL
         var lines = await Database.QueryAsync<SapBillLine>(
             "SELECT EntryId, BillAmount AS Bill, PostponeAmount AS Postpone, WriteOffAmount AS WriteOff, WriteOffReason AS Reason FROM bill.BillLine WHERE BillId = @BillId AND VersionNo = @VersionNo ORDER BY EntryId", job, stop);
         return await sap.PostBillAsync(new(job.OurReference, projectId!, text, lines), stop);
+    }
+
+    /// <summary>What is billed is no longer open. Our copy has to know that before the bill counts as posted, or somebody could start a second bill for it.</summary>
+    protected override async Task BeforeFinishAsync(ProjectSync sync, BillJob job, CancellationToken stop)
+    {
+        if (await Database.SingleAsync<string>("SELECT ProjectId FROM bill.Bill WHERE BillId = @BillId", job, stop) is { } projectId)
+        {
+            await sync.CopyProjectAsync(projectId, stop);
+        }
     }
 
     protected override Task FinishAsync(BillJob job, string workerName, string outcome, PostResult result, CancellationToken stop) =>

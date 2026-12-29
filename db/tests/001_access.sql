@@ -2,10 +2,10 @@ SET NOCOUNT ON;
 DECLARE @R nvarchar(12), @N int, @V int, @V2 int;
 
 EXEC sec.CheckProjectAccess 1, N'ALDER-01', @R OUTPUT;
-EXEC test.Same N'001.1 Maya may open Alder', N'Allowed', @R;
+EXEC test.Same N'001.1 Vikram may open Alder', N'Allowed', @R;
 
 EXEC sec.CheckProjectAccess 1, N'CEDAR-01', @R OUTPUT;
-EXEC test.Same N'001.2 Maya may not open Cedar', N'Denied', @R;
+EXEC test.Same N'001.2 Vikram may not open Cedar', N'Denied', @R;
 SELECT @N = COUNT(*) FROM ops.AuditLog WHERE UserId = 1 AND Action = N'AccessDenied' AND ObjectId = N'CEDAR-01';
 EXEC test.Same N'001.2 The refusal is in the audit log', N'1', @N;
 
@@ -39,9 +39,9 @@ EXEC ops.OpenProject 1, N'DOGWOOD-01', @R OUTPUT;
 SELECT @N = COUNT(*) FROM ops.ProjectLoad WHERE ProjectId = N'DOGWOOD-01';
 EXEC test.Same N'002.3 A second click starts no second load', N'1', @N;
 EXEC ops.OpenProject 2, N'DOGWOOD-01', @R OUTPUT;
-EXEC test.Same N'002.4 Omar may not load a project that is not his', N'Denied', @R;
+EXEC test.Same N'002.4 Arjun may not load a project that is not his', N'Denied', @R;
 
-EXEC test.Fails N'Security: the audit log cannot be changed', 51000, N'DELETE ops.AuditLog;';
+EXEC test.Fails N'Security: the audit log cannot be changed', 37359, N'DELETE ops.AuditLog;';
 EXEC test.Fails N'Security: a broken assignment list is refused', 51001, N'EXEC sec.ApplyAssignments 1, N''oops'';';
 SELECT @N = COUNT(*) FROM sec.ProjectAssignment WHERE UserId = 1 AND ValidTo IS NULL;
 EXEC test.Same N'Security: a broken list removes nothing', N'3', @N;

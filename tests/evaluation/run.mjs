@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const web = process.env.WEB_URL ?? 'http://localhost:5080';
 const limits = { search: 0.85, answers: 0.85 };
 const set = JSON.parse(readFileSync(new URL('./questions.json', import.meta.url)));
-const people = { maya: 'maya@example.test', omar: 'omar@example.test' };
+const people = { vikram: 'vikram@example.test', arjun: 'arjun@example.test' };
 const cookies = {};
 const began = Date.now();
 const step = (text) => console.log(`${String(Math.round((Date.now() - began) / 1000)).padStart(5)} s  ${text}`);
@@ -22,7 +22,7 @@ async function call(as, method, path, body) {
 }
 
 for (const [as, signInName] of Object.entries(people)) await call(as, 'POST', '/auth/sign-in', { signInName });
-const search = async (question, rerank) => (await call('maya', 'GET', `/assistant/policies?rerank=${rerank}&question=${encodeURIComponent(question)}`)).body ?? [];
+const search = async (question, rerank) => (await call('vikram', 'GET', `/assistant/policies?rerank=${rerank}&question=${encodeURIComponent(question)}`)).body ?? [];
 
 // The policies are indexed in the background after a start.
 for (let i = 0; i < 60 && (await search('purchase order', false)).length < 3; i++) await pause(5000);
@@ -73,7 +73,7 @@ rate('Answers as expected', answers, limits.answers);
 
 const drafts = [];
 for (const billId of Object.values(bills)) {
-  const as = drafts.length < 2 ? 'maya' : 'omar';
+  const as = drafts.length < 2 ? 'vikram' : 'arjun';
   const { body } = await call(as, 'POST', '/assistant/draft', { billId });
   drafts.push(body?.byAi === true);
   step(`${body?.byAi ? 'ok  ' : 'MISS'} [Draft] bill ${billId}\n        ${body?.text}`);

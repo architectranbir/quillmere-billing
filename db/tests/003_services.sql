@@ -32,11 +32,11 @@ EXEC test.Fails N'003 A bill with an old amount is refused', 51021, @Sql;
 GO
 
 CREATE USER t_sync WITHOUT LOGIN;
-ALTER ROLE svc_sync_worker ADD MEMBER t_sync;
+ALTER ROLE svc_sap_sync ADD MEMBER t_sync;
 CREATE USER t_gateway WITHOUT LOGIN;
 ALTER ROLE svc_sap_gateway ADD MEMBER t_gateway;
 CREATE USER t_api WITHOUT LOGIN;
-ALTER ROLE svc_billing_api ADD MEMBER t_api;
+ALTER ROLE svc_billing_app ADD MEMBER t_api;
 CREATE USER t_none WITHOUT LOGIN;
 GO
 EXEC test.Fails N'Security: the sync service cannot read bills', 229, N'EXECUTE AS USER = ''t_sync''; SELECT TOP (1) BillId FROM bill.Bill;';

@@ -13,34 +13,38 @@ You need Docker with 6 GB of memory (Colima or Docker Desktop with Compose and B
 
 Open http://localhost:5080 and try this:
 
-1. Sign in as **Maya**. Open *Alder annual review*. Write off 12,000 of the document review with a reason, confirm the open point and submit. The limit of this business unit is 10,000, so Finance has to approve.
-2. Sign in as **Grace** and approve the bill. A few seconds later it has an SAP number.
-3. Sign in as **Omar**. Open *Elder market study*, a project with many problems. Ask *Ask Quillmere* how to fix them.
-4. Still as **Omar**, open *Fir data migration*, a fixed price. Postpone the milestone that is not due, add an accrual, let the assistant draft the text for the customer, and submit. Without a write-off it goes to SAP at once.
-5. Sign in as **Nia** from support. She sees what is stuck, but no customers and no amounts.
+1. Sign in as **Vikram**. Open *Alder annual review* and choose *Table*. Write off 100 hours of the document review with a reason. That is above the limit of 10,000 of this business unit, so choose *Request Write-Off Approval*, confirm the open check and send the request with a note.
+2. Switch the profile to **Kavita** from Finance, at the top right. She sees how long each request waits, the reasons and the note. Approve it, or reject it with a reason. **Anita** can approve too.
+3. After an approval the bill goes to SAP and gets a number. After a rejection Vikram finds the reason on the bill and under the bell.
+4. Switch to **Arjun**. Open *Elder market study*, a project with many problems, and ask *Ask Quillmere* how to fix them.
+5. Still as **Arjun**, open *Fir data migration*, a fixed price. **Neha** works on it too. Postpone the milestone that is not due, add an accrual, let the assistant draft the narrative, and submit. Without a write-off it goes to SAP at once.
+6. Switch to **Rohit** from support. He sees what is stuck, but no customers and no amounts.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  person([Manager or approver]) --> web[web-bff<br/>screens and sign-in]
-  web --> api[billing-api<br/>projects, bills, approval]
-  web --> agent[agent-host<br/>assistant]
-  agent -->|reads as the person| api
+  person([Manager or approver]) --> app[billing-app<br/>screens, sign-in, API and rules]
+  app -->|as the person| agent[agent-host<br/>assistant]
+  agent -->|reads as the person| app
   agent --> model[(AI model)]
-  api --> rules[rules-service<br/>billing checks]
-  api --> sync[sync-worker<br/>reads SAP]
-  api --> db[(Azure SQL)]
-  db --> post[sap-gateway-worker<br/>the only one that writes to SAP]
+  app -->|live check| gateway[sap-gateway-worker<br/>live reads, and the only one that writes to SAP]
+  app --> db[(Azure SQL)]
+  db --> gateway
   db --> flow[workflow-worker<br/>waiting and reminders]
-  db --> watch[monitor-scheduler<br/>alerts]
-  sync --> sap[(SAP)]
-  post --> sap
+  subgraph jobs [Scheduled jobs]
+    sync[sap-sync<br/>refreshes our copy]
+    watch[monitor<br/>alerts for stuck work]
+  end
+  sync --> db
+  watch --> db
+  gateway --> sap[(SAP)]
+  sync -->|reads only| sap
 ```
 
-Four ideas hold it together:
+Four applications and two scheduled jobs. Four ideas hold them together:
 
-- **SAP stays the truth.** We keep a copy for speed, show how old it is, and check live before anything is submitted or approved.
+- **SAP stays the truth.** We keep a small copy for speed, show how old it is, and check live before anything is submitted or approved.
 - **Rules decide, AI explains.** Amounts and checks come from code. The assistant quotes its source, and an answer with an unknown number is held back.
 - **A second person when it matters.** A bill inside the limits goes to SAP when the manager submits it. Above a limit, Finance approves one exact version, and never the person who prepared it.
 - **Posted once.** When an answer from SAP is lost, the application looks first and never just sends again.
@@ -75,7 +79,7 @@ Passwords are random and stay in `.env`, which Git ignores.
 
 | Folder | Content |
 |---|---|
-| `src/<service>` | One folder for each service. `Platform` is shared, `Sap` knows the SAP interfaces |
+| `src/<service>` | One folder for each application and job. `Platform` is shared, `Rules` holds the billing rules, `Sap` knows the SAP interfaces |
 | `web` | The screens, React |
 | `db` | Tables, procedures, roles, sample data, tests |
 | `knowledge` | The billing policies the assistant may quote |
@@ -85,4 +89,8 @@ Passwords are random and stay in `.env`, which Git ignores.
 
 ## Not built yet
 
-Nothing has run in Azure yet: Entra ID sign-in is tested against a stand-in, and the Terraform is checked but was never applied. The real SAP interfaces are not connected. The details are in [Start a project](docs/start-a-project.md).
+- Nothing has run in Azure. Sign-in with Entra ID is tested against a stand-in, and the Terraform was never applied.
+- The real SAP interfaces are not connected. SAP gets the name of the person only with the identity flow in [decision 7](docs/decisions/0007-identity-to-sap.md), which is not built.
+- A bill is made for a project, not for each billing element, and there is no draft invoice with its own approval.
+
+The details are in [Start a project](docs/start-a-project.md).

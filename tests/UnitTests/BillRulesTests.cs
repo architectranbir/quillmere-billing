@@ -1,5 +1,4 @@
-using Quillmere.RulesContract;
-using Quillmere.RulesService;
+using Quillmere.Rules;
 using Xunit;
 
 namespace Quillmere.UnitTests;
