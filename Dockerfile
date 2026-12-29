@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # One file for all services and jobs. The image starts with the name of the service, for example: BillingApp.dll
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /repo
 COPY global.json Directory.*.props Quillmere.slnx ./
 COPY src src
